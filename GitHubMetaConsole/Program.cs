@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 var repoRoot = ResolveRepoRoot();
@@ -7,6 +9,7 @@ var startupReposFile = Path.Combine(repoRoot, "startup_repos.json");
 var isFirstRun = !File.Exists(dbFile);
 
 var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+token ??= TokenStore.LoadToken();
 if (string.IsNullOrWhiteSpace(token))
 {
     Console.Write("GitHub token (paste and press Enter): ");
@@ -18,6 +21,8 @@ if (string.IsNullOrWhiteSpace(token))
     Console.WriteLine("Token is required.");
     return;
 }
+
+TokenStore.SaveToken(token);
 
 var connectionString = new SqliteConnectionStringBuilder { DataSource = dbFile }.ToString();
 await using var db = new SqliteConnection(connectionString);
@@ -405,3 +410,68 @@ public sealed class RepoConfig
 }
 
 public sealed record TrafficDay(DateTime Date, int Count, int Uniques);
+
+internal static class TokenStore
+{
+    private static readonly string SettingsFilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "GitHubMetaConsole",
+        "appsettings.json");
+
+    public static void SaveToken(string token)
+    {
+        var directory = Path.GetDirectoryName(SettingsFilePath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var raw = Encoding.UTF8.GetBytes(token);
+        var encrypted = ProtectedData.Protect(raw, null, DataProtectionScope.CurrentUser);
+        var settings = new ConsoleAppSettings { GitHubTokenProtected = Convert.ToBase64String(encrypted) };
+        var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(SettingsFilePath, json);
+    }
+
+    public static string? LoadToken()
+    {
+        if (!File.Exists(SettingsFilePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var json = File.ReadAllText(SettingsFilePath);
+            var settings = JsonSerializer.Deserialize<ConsoleAppSettings>(json, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            if (!string.IsNullOrWhiteSpace(settings?.GitHubTokenProtected))
+            {
+                var encrypted = Convert.FromBase64String(settings.GitHubTokenProtected);
+                var raw = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+                return Encoding.UTF8.GetString(raw);
+            }
+
+            if (!string.IsNullOrWhiteSpace(settings?.GitHubToken))
+            {
+                SaveToken(settings.GitHubToken);
+                return settings.GitHubToken;
+            }
+
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
+
+public sealed class ConsoleAppSettings
+{
+    public string? GitHubTokenProtected { get; init; }
+    public string? GitHubToken { get; init; }
+}

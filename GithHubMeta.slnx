@@ -5,6 +5,7 @@
     <File Path="Images/classic2.png" />
   </Folder>
   <Folder Name="/Solution Items/">
+    <File Path="github-traffics_sample.db" />
     <File Path="startup_repos.json" />
   </Folder>
   <Project Path="GitHubMetaConsole/GitHubMetaConsole.csproj" />

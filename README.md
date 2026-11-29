@@ -1,4 +1,4 @@
-# GithHubMeta
+# GitHubMeta
 
 Console and WPF apps to collect and view GitHub traffic data in SQLite.
 
@@ -10,8 +10,10 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite.
 2. Run console sync app: `dotnet run --project .\\GitHubMetaConsole\\GitHubMetaConsole.csproj`.
 3. Run WPF viewer app: `dotnet run --project .\\GitHubMetaWPF\\GitHubMetaWPF.csproj`.
 4. Enter a GitHub token with access to repository traffic data.
-   - 4.1 The token is saved with the WPF app.
+   - 4.0 *See below for GitHub PAT access.*
+   - 4.1 The token is encrypted and saved with both apps.
    - 4.2 With the WPF you can add and remove repositories including associated data.
+5. ***Nb:*** Both apps share the same startup json file `startup_repos.json` and the generated database `github-traffics.db` in the root solution folder.
 
 ## GitHub PAT access
 
@@ -43,3 +45,16 @@ Data is stored in `github-traffics.db` using entities:
 
 > Note: There is a sample database `github-traffics_sample.db`.  
 When you first run the app it will create a new database `github-traffics.db` and populate it with the repositories in `repos.json`. The app will then collect traffic data for each repository and store it in the database.
+
+## Date range notes
+
+- **Has now been fully implemented in the WPF app.**
+- Default range is the last **14 days including today** (`today - 13` through `today`).
+- Date pickers enforce a valid range at all times (`From <= To`).
+  - If `From` is set after `To`, `To` is moved to match `From`.
+  - If `To` is set before `From`, `From` is moved to match `To`.
+- The daily table is filtered to the selected date range.
+- Summary totals (clones/views and uniques) are calculated only for the selected date range.
+- On startup, repositories are refreshed so recent traffic data stays current for that same 14-day window.
+- When a new repository is added to the list, it is immediately refreshed to collect traffic data for the last 14 days.
+- *Remember: GitHub traffic data is only available for the last 14 days, but earlier data is preserved by this app.*
