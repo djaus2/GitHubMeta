@@ -34,3 +34,12 @@ public sealed record TrafficTotals(
     int TotalUniqueViewers);
 
 public sealed record RepositoryListItem(long Id, string Name);
+
+public sealed record TrafficTrendPoint(
+    string DateLabel,
+    int Views,
+    int Clones,
+    int UniqueViewers,
+    int UniqueCloners,
+    int MaxViews,
+    int MaxClones);

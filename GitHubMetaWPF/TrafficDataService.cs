@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Linq;
 using Microsoft.Data.Sqlite;
 
 namespace GitHubMetaWPF;
@@ -61,13 +62,20 @@ public sealed class TrafficDataService
         await MigrateTrafficTablesIfNeededAsync(db);
     }
 
-    public async Task SyncRepositoryAsync(RepoConfig repo, string token)
+    public async Task SyncRepositoryAsync(RepoConfig repo, string token, bool todayOnly = false)
     {
         await EnsureSchemaAsync();
 
         using var client = CreateGitHubClient(token);
         var views = await GetTrafficDaysAsync(client, repo.Owner, repo.Name, "views");
         var clones = await GetTrafficDaysAsync(client, repo.Owner, repo.Name, "clones");
+
+        if (todayOnly)
+        {
+            var today = DateTime.Today;
+            views = views.Where(v => v.Date.Date == today).ToList();
+            clones = clones.Where(c => c.Date.Date == today).ToList();
+        }
 
         await using var db = await OpenAsync();
         var syncRunId = await CreateSyncRunAsync(db, DateTime.UtcNow);
@@ -83,6 +91,31 @@ public sealed class TrafficDataService
             await CompleteSyncRunAsync(db, syncRunId, DateTime.UtcNow, "Failed", ex.Message);
             throw;
         }
+    }
+
+    public async Task<bool> HasTrafficForDateAsync(RepoConfig repo, DateTime date)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+                          SELECT EXISTS (
+                              SELECT 1
+                              FROM Repository r
+                              INNER JOIN CloneDay c ON c.RepositoryId = r.Id
+                              INNER JOIN ViewDay v ON v.DayIndex = c.DayIndex
+                              WHERE r.[User] = $owner
+                                AND r.ProjectName = $name
+                                AND date(v.[Date]) = date($date)
+                          );
+                          """;
+        cmd.Parameters.AddWithValue("$owner", repo.Owner);
+        cmd.Parameters.AddWithValue("$name", repo.Name);
+        cmd.Parameters.AddWithValue("$date", date.Date.ToString("yyyy-MM-dd"));
+
+        var result = await cmd.ExecuteScalarAsync();
+        return Convert.ToInt32(result ?? 0) == 1;
     }
 
     public async Task<long> AddOrGetRepositoryAsync(string owner, string projectName)
@@ -110,13 +143,23 @@ public sealed class TrafficDataService
 
         await using var cmd = db.CreateCommand();
         cmd.CommandText = """
-                          SELECT v.[Date], c.Clones, c.UniqueCloners, c.Views, c.UniqueViewers
-                          FROM CloneDay c
-                          INNER JOIN ViewDay v ON v.DayIndex = c.DayIndex
-                          WHERE c.RepositoryId = $repositoryId
-                            AND date(v.[Date]) >= date($fromDate)
-                            AND date(v.[Date]) <= date($toDate)
-                          ORDER BY date(v.[Date]) DESC;
+                          WITH RECURSIVE DateRange([Date]) AS (
+                              SELECT date($fromDate)
+                              UNION ALL
+                              SELECT date([Date], '+1 day')
+                              FROM DateRange
+                              WHERE date([Date]) < date($toDate)
+                          )
+                          SELECT
+                              d.[Date],
+                              COALESCE(c.Clones, 0) AS Clones,
+                              COALESCE(c.UniqueCloners, 0) AS UniqueCloners,
+                              COALESCE(c.Views, 0) AS Views,
+                              COALESCE(c.UniqueViewers, 0) AS UniqueViewers
+                          FROM DateRange d
+                          LEFT JOIN ViewDay v ON date(v.[Date]) = date(d.[Date])
+                          LEFT JOIN CloneDay c ON c.DayIndex = v.DayIndex AND c.RepositoryId = $repositoryId
+                          ORDER BY date(d.[Date]) DESC;
                           """;
         cmd.Parameters.AddWithValue("$repositoryId", repositoryId);
         cmd.Parameters.AddWithValue("$fromDate", fromDate.Date.ToString("yyyy-MM-dd"));

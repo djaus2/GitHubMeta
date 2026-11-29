@@ -13,7 +13,8 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition x:Name="DashboardRowDefinition" Height="*"/>
+            <RowDefinition x:Name="TableRowDefinition" Height="0"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -81,6 +82,11 @@
                     <StackPanel Width="130" Margin="0,21,0,0">
                         <Button x:Name="LoadDataButton" Height="30" Click="LoadDataButton_Click">Load data</Button>
                     </StackPanel>
+                    <StackPanel Margin="8,21,0,0" Orientation="Horizontal">
+                        <RadioButton x:Name="ClonesModeRadioButton" GroupName="DashboardMode" Margin="0,0,10,0" IsChecked="True">Clones</RadioButton>
+                        <RadioButton x:Name="ViewsModeRadioButton" GroupName="DashboardMode" Margin="0,0,10,0">Views</RadioButton>
+                        <RadioButton x:Name="TableModeRadioButton" GroupName="DashboardMode">Table</RadioButton>
+                    </StackPanel>
                 </WrapPanel>
             </StackPanel>
         </Border>
@@ -112,7 +118,82 @@
             </Grid>
         </Border>
 
-        <DataGrid Grid.Row="5" Margin="0,10,0,0" x:Name="DailyDataGrid" IsReadOnly="True" AutoGenerateColumns="False">
+        <Border x:Name="DashboardGraphBorder" BorderThickness="1" BorderBrush="#DDD" CornerRadius="4" Padding="10" Grid.Row="5" Margin="0,10,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" FontWeight="SemiBold">Dashboard — Selected Date Range</TextBlock>
+                <TextBlock Grid.Row="1" x:Name="RangeLabelTextBlock" Margin="0,3,0,0" Foreground="#444" Text="Range: -"/>
+                <TextBlock Grid.Row="2" x:Name="RangeSummaryTextBlock" Margin="0,3,0,0" Foreground="#444" Text="Summary: -"/>
+                <TextBlock Grid.Row="3" x:Name="TopDayTextBlock" Margin="0,3,0,8" Foreground="#444" Text="Top day: -"/>
+
+                <Grid Grid.Row="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" BorderBrush="#EEE" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,6,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="LeftChartTitleTextBlock" Grid.Row="0" FontWeight="SemiBold" Text="Clones"/>
+                            <TextBlock Grid.Row="1" Foreground="#666" FontSize="11" Margin="0,2,0,4" Text="Y-axis: Count • X-axis: Date"/>
+                            <Grid x:Name="ViewsChartHost"
+                                  Grid.Row="2"
+                                  MinHeight="140"
+                                  Margin="0,4,10,10"
+                                  Background="#FAFAFA">
+                                <Canvas x:Name="ViewsAxesCanvas" IsHitTestVisible="False"/>
+                                <Polyline x:Name="ViewsTrendLine" Stroke="#1F6FEB" StrokeThickness="2"/>
+                                <Canvas x:Name="ViewsPointsCanvas" Background="Transparent"/>
+                                <TextBlock HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2" FontSize="10" Foreground="#666" Text="Count"/>
+                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-10" FontSize="10" Foreground="#666" Text="Days ago"/>
+                                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2,0,2,-10" FontSize="10" Foreground="#666" Text="Today"/>
+                                <TextBlock HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-8,0,0,-8" FontSize="10" Foreground="#666" Text="0"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="1" BorderBrush="#EEE" BorderThickness="1" CornerRadius="4" Padding="8" Margin="6,0,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="RightChartTitleTextBlock" Grid.Row="0" FontWeight="SemiBold" Text="Unique Cloners"/>
+                            <TextBlock Grid.Row="1" Foreground="#666" FontSize="11" Margin="0,2,0,4" Text="Y-axis: Count • X-axis: Date"/>
+                            <Grid x:Name="ClonesChartHost"
+                                  Grid.Row="2"
+                                  MinHeight="140"
+                                  Margin="0,4,10,10"
+                                  Background="#FAFAFA">
+                                <Canvas x:Name="ClonesAxesCanvas" IsHitTestVisible="False"/>
+                                <Polyline x:Name="ClonesTrendLine" Stroke="#2DA44E" StrokeThickness="2"/>
+                                <Canvas x:Name="ClonesPointsCanvas" Background="Transparent"/>
+                                <TextBlock HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2" FontSize="10" Foreground="#666" Text="Count"/>
+                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-10" FontSize="10" Foreground="#666" Text="Days ago"/>
+                                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2,0,2,-10" FontSize="10" Foreground="#666" Text="Today"/>
+                                <TextBlock HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-8,0,0,-8" FontSize="10" Foreground="#666" Text="0"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <DataGrid Grid.Row="6" Margin="0,10,0,0" x:Name="DailyDataGrid" IsReadOnly="True" AutoGenerateColumns="False" Visibility="Collapsed"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Date" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="140"/>
                 <DataGridTextColumn Header="Clones" Binding="{Binding Clones}" Width="120"/>
@@ -122,7 +203,7 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <TextBlock Grid.Row="6" Margin="0,8,0,0" Foreground="#666">
+        <TextBlock Grid.Row="7" Margin="0,8,0,0" Foreground="#666">
             Extended range is controlled by the selected From/To dates.
         </TextBlock>
     </Grid>

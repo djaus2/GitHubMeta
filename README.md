@@ -55,6 +55,22 @@ When you first run the app it will create a new database `github-traffics.db` an
   - If `To` is set before `From`, `From` is moved to match `To`.
 - The daily table is filtered to the selected date range.
 - Summary totals (clones/views and uniques) are calculated only for the selected date range.
-- On startup, repositories are refreshed so recent traffic data stays current for that same 14-day window.
+- On startup, repositories are conditionally refreshed:
+  - If **today's row already exists** for all configured repositories, startup performs a **today-only refresh**.
+  - If **today is missing** for any repository, startup performs a **full reload**.
+- Manual sync/refresh always performs a **full reload**.
 - When a new repository is added to the list, it is immediately refreshed to collect traffic data for the last 14 days.
 - *Remember: GitHub traffic data is only available for the last 14 days, but earlier data is preserved by this app.*
+
+## WPF dashboard notes
+
+- Dashboard has three display modes:
+  - **Clones**: line chart for clones and unique cloners
+  - **Views**: line chart for views and unique viewers
+  - **Table**: daily rows in a grid
+- Hovering over a chart point shows a popup with:
+  - Date label
+  - Metric value(s)
+  - Highlight marker for the nearest point
+- The table includes all dates in the selected range (including days with zero values), so the **To** date is always represented.
+- Detailed guide: [docs/WPF-dashboard.md](docs/WPF-dashboard.md)
