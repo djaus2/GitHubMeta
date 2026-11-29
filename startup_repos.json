@@ -1,4 +1,5 @@
 {
+  "_comment": "Used only on first run to seed repositories into the shared database; ignored after the first run of the apps.",
   "Repositories": [
     {
       "Owner": "djaus2",

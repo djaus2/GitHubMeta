@@ -3,20 +3,8 @@ using Microsoft.Data.Sqlite;
 
 var repoRoot = ResolveRepoRoot();
 var dbFile = Path.Combine(repoRoot, "github-traffics.db");
-var reposFile = Path.Combine(repoRoot, "repos.json");
-
-if (!File.Exists(reposFile))
-{
-    Console.WriteLine($"Missing {reposFile}. Create it with repositories to monitor.");
-    return;
-}
-
-var reposConfig = await LoadReposAsync(reposFile);
-if (reposConfig.Repositories.Count == 0)
-{
-    Console.WriteLine("No repositories configured in repos.json.");
-    return;
-}
+var startupReposFile = Path.Combine(repoRoot, "startup_repos.json");
+var isFirstRun = !File.Exists(dbFile);
 
 var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
 if (string.IsNullOrWhiteSpace(token))
@@ -37,13 +25,39 @@ await db.OpenAsync();
 
 await EnsureSchemaAsync(db);
 
+if (isFirstRun)
+{
+    var startupRepos = await LoadReposAsync(startupReposFile);
+    foreach (var repo in startupRepos.Repositories)
+    {
+        if (string.IsNullOrWhiteSpace(repo.Owner) || string.IsNullOrWhiteSpace(repo.Name))
+        {
+            continue;
+        }
+
+        await UpsertRepositoryAsync(db, repo.Owner.Trim(), repo.Name.Trim());
+    }
+
+    Console.WriteLine(startupRepos.Repositories.Count == 0
+        ? "First run: no repositories found in startup_repos.json."
+        : "First run: seeded repositories from startup_repos.json.");
+}
+
+var repositories = await GetRepositoryConfigsAsync(db);
+if (repositories.Count == 0)
+{
+    Console.WriteLine("No repositories configured in the database.");
+    Console.WriteLine("On first run, set startup_repos.json before starting the app.");
+    return;
+}
+
 using var httpClient = CreateGitHubClient(token);
 var startedUtc = DateTime.UtcNow;
 var syncRunId = await CreateSyncRunAsync(db, startedUtc);
 
 var errors = new List<string>();
 
-foreach (var repo in reposConfig.Repositories)
+foreach (var repo in repositories)
 {
     try
     {
@@ -104,13 +118,39 @@ static HttpClient CreateGitHubClient(string token)
 
 static async Task<ReposConfig> LoadReposAsync(string path)
 {
+    if (!File.Exists(path))
+    {
+        return new ReposConfig();
+    }
+
     await using var stream = File.OpenRead(path);
     var config = await JsonSerializer.DeserializeAsync<ReposConfig>(stream, new JsonSerializerOptions
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
     });
 
     return config ?? new ReposConfig();
+}
+
+static async Task<List<RepoConfig>> GetRepositoryConfigsAsync(SqliteConnection db)
+{
+    await using var cmd = db.CreateCommand();
+    cmd.CommandText = "SELECT [User], ProjectName FROM Repository ORDER BY [User], ProjectName;";
+
+    var list = new List<RepoConfig>();
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+        list.Add(new RepoConfig
+        {
+            Owner = reader.GetString(0),
+            Name = reader.GetString(1)
+        });
+    }
+
+    return list;
 }
 
 static async Task EnsureSchemaAsync(SqliteConnection db)

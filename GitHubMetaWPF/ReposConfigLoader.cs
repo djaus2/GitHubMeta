@@ -15,7 +15,9 @@ public static class ReposConfigLoader
         await using var stream = File.OpenRead(reposFilePath);
         var config = await JsonSerializer.DeserializeAsync<ReposConfig>(stream, new JsonSerializerOptions
         {
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
         });
 
         return config ?? new ReposConfig();

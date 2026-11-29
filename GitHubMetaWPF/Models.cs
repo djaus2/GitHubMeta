@@ -1,7 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace GitHubMetaWPF;
 
 public sealed class ReposConfig
 {
+    [JsonPropertyName("_comment")]
+    public string Comment { get; init; } = "Used only on first app startup to seed repositories into the shared database; ignored after first run.";
+
     public List<RepoConfig> Repositories { get; init; } = new();
 }
 

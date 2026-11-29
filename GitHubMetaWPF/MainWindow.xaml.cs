@@ -7,10 +7,13 @@ namespace GitHubMetaWPF;
 
 public partial class MainWindow : Window
 {
+    private const int DefaultRangeDays = 14;
     private readonly string _repoRoot;
     private readonly string _dbPath;
     private readonly string _reposPath;
     private readonly TrafficDataService _service;
+    private bool _isAdjustingDateRange;
+    private bool _isBusy;
 
     public MainWindow()
     {
@@ -18,7 +21,8 @@ public partial class MainWindow : Window
 
         _repoRoot = ResolveRepoRoot();
         _dbPath = Path.Combine(_repoRoot, "github-traffics.db");
-        _reposPath = Path.Combine(_repoRoot, "repos.json");
+        _reposPath = Path.Combine(_repoRoot, "startup_repos.json");
+        var isFirstRun = !File.Exists(_dbPath);
         _service = new TrafficDataService(_dbPath);
 
         DbPathTextBox.Text = _dbPath;
@@ -29,22 +33,53 @@ public partial class MainWindow : Window
 
         var today = DateTime.Today;
         ToDatePicker.SelectedDate = today;
-        FromDatePicker.SelectedDate = today.AddYears(-1);
+        FromDatePicker.SelectedDate = today.AddDays(-(DefaultRangeDays - 1));
 
-        Loaded += MainWindow_Loaded;
+        Loaded += async (_, _) => await MainWindow_Loaded(isFirstRun);
     }
 
-    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    private async Task MainWindow_Loaded(bool isFirstRun)
     {
-        await _service.EnsureSchemaAsync();
-        await RefreshRepositoriesAsync();
-        await LoadDataAsync();
+        await RunBusyOperationAsync(async () =>
+        {
+            await _service.EnsureSchemaAsync();
+            if (isFirstRun)
+            {
+                await SeedRepositoriesFromStartupConfigAsync();
+            }
+
+            await RefreshRepositoriesAsync();
+            await EnsureRecentDataUpToDateAsync();
+            await RefreshRepositoriesAsync();
+            await LoadDataAsync();
+        });
+    }
+
+    private async Task SeedRepositoriesFromStartupConfigAsync()
+    {
+        var config = await ReposConfigLoader.LoadAsync(_reposPath);
+        if (config.Repositories.Count == 0)
+        {
+            StatusTextBlock.Text = "No startup repositories found for first run.";
+            return;
+        }
+
+        foreach (var repo in config.Repositories)
+        {
+            if (string.IsNullOrWhiteSpace(repo.Owner) || string.IsNullOrWhiteSpace(repo.Name))
+            {
+                continue;
+            }
+
+            await _service.AddOrGetRepositoryAsync(repo.Owner.Trim(), repo.Name.Trim());
+        }
+
+        StatusTextBlock.Text = "Seeded repositories from startup_repos.json.";
     }
 
     private async void SyncButton_Click(object sender, RoutedEventArgs e)
     {
-        SyncButton.IsEnabled = false;
-        try
+        await RunBusyOperationAsync(async () =>
         {
             var token = TokenPasswordBox.Password.Trim();
             if (string.IsNullOrWhiteSpace(token))
@@ -62,19 +97,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var failures = new List<string>();
-            foreach (var repo in repositories)
-            {
-                try
-                {
-                    StatusTextBlock.Text = $"Syncing {repo.Owner}/{repo.Name}...";
-                    await _service.SyncRepositoryAsync(repo, token);
-                }
-                catch (Exception ex)
-                {
-                    failures.Add($"{repo.Owner}/{repo.Name}: {ex.Message}");
-                }
-            }
+            var failures = await SyncRepositoriesAsync(repositories, token, "Syncing");
 
             await RefreshRepositoriesAsync();
             await LoadDataAsync();
@@ -82,11 +105,7 @@ public partial class MainWindow : Window
             StatusTextBlock.Text = failures.Count == 0
                 ? "Sync completed."
                 : $"Sync completed with {failures.Count} failure(s).";
-        }
-        finally
-        {
-            SyncButton.IsEnabled = true;
-        }
+        });
     }
 
     private async void RefreshReposButton_Click(object sender, RoutedEventArgs e)
@@ -132,12 +151,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        var fromDate = FromDatePicker.SelectedDate ?? DateTime.Today.AddYears(-1);
-        var toDate = ToDatePicker.SelectedDate ?? DateTime.Today;
+        var today = DateTime.Today;
+        var fromDate = FromDatePicker.SelectedDate ?? today.AddDays(-(DefaultRangeDays - 1));
+        var toDate = ToDatePicker.SelectedDate ?? today;
         if (fromDate > toDate)
         {
-            StatusTextBlock.Text = "From date must be before To date.";
-            return;
+            fromDate = toDate;
+            FromDatePicker.SelectedDate = fromDate;
         }
 
         var rows = await _service.GetDailyRowsAsync(repo.Id, fromDate, toDate);
@@ -158,7 +178,7 @@ public partial class MainWindow : Window
 
     private async void RepositoryComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded)
+        if (!IsLoaded || _isBusy)
         {
             return;
         }
@@ -168,13 +188,49 @@ public partial class MainWindow : Window
 
     private async void DatePicker_SelectedDateChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded)
+        if (!IsLoaded || _isBusy)
         {
             return;
         }
 
+        if (_isAdjustingDateRange)
+        {
+            return;
+        }
+
+        EnforceDateRange(sender);
+
         StatusTextBlock.Text = "Applying date filter...";
         await LoadDataAsync();
+    }
+
+    private void EnforceDateRange(object sender)
+    {
+        var today = DateTime.Today;
+        var from = FromDatePicker.SelectedDate ?? today.AddDays(-(DefaultRangeDays - 1));
+        var to = ToDatePicker.SelectedDate ?? today;
+
+        _isAdjustingDateRange = true;
+        try
+        {
+            if (sender == FromDatePicker && from > to)
+            {
+                ToDatePicker.SelectedDate = from;
+                to = from;
+            }
+            else if (sender == ToDatePicker && to < from)
+            {
+                FromDatePicker.SelectedDate = to;
+                from = to;
+            }
+
+            FromDatePicker.SelectedDate ??= from;
+            ToDatePicker.SelectedDate ??= to;
+        }
+        finally
+        {
+            _isAdjustingDateRange = false;
+        }
     }
 
     private async void AddRepositoryMenuItem_Click(object sender, RoutedEventArgs e)
@@ -216,17 +272,99 @@ public partial class MainWindow : Window
             return;
         }
 
-        try
+        await RunBusyOperationAsync(async () =>
         {
-            StatusTextBlock.Text = $"Scanning {repoFullName}...";
-            await _service.SyncRepositoryAsync(new RepoConfig { Owner = owner, Name = name }, token);
+            var failures = await SyncRepositoriesAsync(
+                [new RepoConfig { Owner = owner, Name = name }],
+                token,
+                "Scanning");
+
             await RefreshRepositoriesAsync();
             await LoadDataAsync();
-            StatusTextBlock.Text = $"Added and scanned {repoFullName}.";
-        }
-        catch (Exception ex)
+
+            StatusTextBlock.Text = failures.Count == 0
+                ? $"Added and scanned {repoFullName}."
+                : $"Added {repoFullName}, but scan failed: {failures[0]}";
+        });
+    }
+
+    private async Task EnsureRecentDataUpToDateAsync()
+    {
+        var token = TokenPasswordBox.Password.Trim();
+        if (string.IsNullOrWhiteSpace(token))
         {
-            StatusTextBlock.Text = $"Added {repoFullName}, but scan failed: {ex.Message}";
+            StatusTextBlock.Text = "Token not set. Skipping startup refresh.";
+            return;
+        }
+
+        TokenStore.SaveToken(token);
+        var repositories = await _service.GetRepositoryConfigsAsync();
+        if (repositories.Count == 0)
+        {
+            return;
+        }
+
+        var failures = await SyncRepositoriesAsync(repositories, token, "Checking latest 14 days for");
+        StatusTextBlock.Text = failures.Count == 0
+            ? "Startup refresh completed."
+            : $"Startup refresh completed with {failures.Count} failure(s).";
+    }
+
+    private async Task<List<string>> SyncRepositoriesAsync(IReadOnlyList<RepoConfig> repositories, string token, string operationPrefix)
+    {
+        var failures = new List<string>();
+        foreach (var repo in repositories)
+        {
+            try
+            {
+                StatusTextBlock.Text = $"{operationPrefix} {repo.Owner}/{repo.Name}...";
+                await _service.SyncRepositoryAsync(repo, token);
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"{repo.Owner}/{repo.Name}: {ex.Message}");
+            }
+        }
+
+        return failures;
+    }
+
+    private async Task RunBusyOperationAsync(Func<Task> operation)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        BusyProgressBar.Visibility = Visibility.Visible;
+        SyncButton.IsEnabled = false;
+        RefreshReposButton.IsEnabled = false;
+        AddRepositoryButton.IsEnabled = false;
+        RemoveRepositoryButton.IsEnabled = false;
+        LoadDataButton.IsEnabled = false;
+        RepositoryComboBox.IsEnabled = false;
+        FromDatePicker.IsEnabled = false;
+        ToDatePicker.IsEnabled = false;
+        TokenPasswordBox.IsEnabled = false;
+
+        try
+        {
+            await operation();
+        }
+        finally
+        {
+            BusyProgressBar.Visibility = Visibility.Collapsed;
+            SyncButton.IsEnabled = true;
+            RefreshReposButton.IsEnabled = true;
+            AddRepositoryButton.IsEnabled = true;
+            RemoveRepositoryButton.IsEnabled = true;
+            LoadDataButton.IsEnabled = true;
+            RepositoryComboBox.IsEnabled = true;
+            FromDatePicker.IsEnabled = true;
+            ToDatePicker.IsEnabled = true;
+            TokenPasswordBox.IsEnabled = true;
+            _isBusy = false;
         }
     }
 
