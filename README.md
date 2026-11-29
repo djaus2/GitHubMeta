@@ -4,6 +4,8 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite.
 
 > ~~Nb: The Date Filter in the WPF app currently doesn't work. *(ToDo)*~~ **Implemented. See at end.**
 
+> *Coming:* A Blazor version of the app.
+
 ## Run
 
 1. Update `repos.json` with YOUR repositories to monitor.
