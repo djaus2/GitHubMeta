@@ -19,6 +19,7 @@ The assessment flags recommended package updates and API compatibility risks (in
 ## Assessment Findings
 
 ### GitHubMetaConsole
+
 - Proposed TFM: `net10.0`
 - Mandatory issues: target framework change required
 - Potential issues include 2 package upgrade recommendations and API compatibility advisories centered on `System.Security.Cryptography.ProtectedData` usage in `Program.cs`.
@@ -27,6 +28,7 @@ The assessment flags recommended package updates and API compatibility risks (in
   - `System.Security.Cryptography.ProtectedData` `8.0.0` → `10.0.15`
 
 ### GitHubMetaWPF
+
 - Proposed TFM: `net10.0-windows`
 - Mandatory issues: target framework change required; high count of binary incompatibility incidents reported (largely WPF and generated artifacts).
 - Potential issues include 1 package upgrade recommendation and API advisories on `ProtectedData` usage in `TokenStore.cs`.
