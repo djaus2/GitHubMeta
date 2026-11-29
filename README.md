@@ -8,7 +8,7 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite.
 
 ## Run
 
-1. Update `repos.json` with YOUR repositories to monitor.
+1. Update `startup_repos.json` with YOUR repositories to monitor.
 2. Run console sync app: `dotnet run --project .\\GitHubMetaConsole\\GitHubMetaConsole.csproj`.
 3. Run WPF viewer app: `dotnet run --project .\\GitHubMetaWPF\\GitHubMetaWPF.csproj`.
 4. Enter a GitHub token with access to repository traffic data.
