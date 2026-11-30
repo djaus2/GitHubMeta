@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace GitHubMetaWPF;
+namespace GitHubMetaLib;
 
 public sealed class ReposConfig
 {

@@ -1,7 +1,6 @@
-using System.IO;
 using System.Text.Json;
 
-namespace GitHubMetaWPF;
+namespace GitHubMetaLib;
 
 public static class ReposConfigLoader
 {

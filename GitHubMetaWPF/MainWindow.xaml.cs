@@ -3,6 +3,7 @@ using System.Windows.Input;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using GitHubMetaLib;
 using Microsoft.VisualBasic;
 
 namespace GitHubMetaWPF;
@@ -95,7 +96,7 @@ public partial class MainWindow : Window
             clonesPointsCanvas.MouseLeftButtonDown += PointsCanvas_MouseLeftButtonDown;
         }
 
-        _repoRoot = ResolveRepoRoot();
+        _repoRoot = RepoEnvironment.ResolveRepoRoot();
         _dbPath = Path.Combine(_repoRoot, "github-traffics.db");
         _reposPath = Path.Combine(_repoRoot, "startup_repos.json");
         var isFirstRun = !File.Exists(_dbPath);
@@ -103,8 +104,10 @@ public partial class MainWindow : Window
 
         DbPathTextBox.Text = _dbPath;
         ReposPathTextBox.Text = _reposPath;
-        TokenPasswordBox.Password = TokenStore.LoadToken()
-                                  ?? Environment.GetEnvironmentVariable("GITHUB_TOKEN")
+        var appSettingsPath = Path.Combine(_repoRoot, "GitHubMetaWPF", "appsettings.json");
+        TokenPasswordBox.Password = Environment.GetEnvironmentVariable("GITHUB_TOKEN")
+                                  ?? AppSettingsLoader.LoadGitHubToken(appSettingsPath)
+                                  ?? SecureTokenStore.LoadToken()
                                   ?? string.Empty;
 
         var today = DateTime.Today;
@@ -165,7 +168,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            TokenStore.SaveToken(token);
+            SecureTokenStore.SaveToken(token);
 
             var repositories = await _service.GetRepositoryConfigsAsync();
             if (repositories.Count == 0)
@@ -1097,7 +1100,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        TokenStore.SaveToken(token);
+        SecureTokenStore.SaveToken(token);
+
         var repositories = await _service.GetRepositoryConfigsAsync();
         if (repositories.Count == 0)
         {
@@ -1245,21 +1249,5 @@ public partial class MainWindow : Window
         await RefreshRepositoriesAsync();
         await LoadDataAsync();
         StatusTextBlock.Text = $"Removed {selected.Name} from database.";
-    }
-
-    private static string ResolveRepoRoot()
-    {
-        var current = new DirectoryInfo(AppContext.BaseDirectory);
-        while (current is not null)
-        {
-            if (Directory.Exists(Path.Combine(current.FullName, ".git")))
-            {
-                return current.FullName;
-            }
-
-            current = current.Parent;
-        }
-
-        return Directory.GetCurrentDirectory();
     }
 }

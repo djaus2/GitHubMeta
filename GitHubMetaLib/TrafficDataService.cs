@@ -1,10 +1,8 @@
-using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using System.Linq;
 using Microsoft.Data.Sqlite;
 
-namespace GitHubMetaWPF;
+namespace GitHubMetaLib;
 
 public sealed class TrafficDataService
 {
@@ -49,7 +47,7 @@ public sealed class TrafficDataService
                       UniqueViewers INTEGER NOT NULL,
                       SyncRunId INTEGER NOT NULL,
                       PRIMARY KEY (RepositoryId, DayIndex),
-                      FOREIGN KEY (RepositoryId) REFERENCES Repository(Id),
+                      FOREIGN KEY (RepositoryId) REFERENCES Repository(Id) ON DELETE CASCADE,
                       FOREIGN KEY (DayIndex) REFERENCES ViewDay(DayIndex),
                       FOREIGN KEY (SyncRunId) REFERENCES SyncRun(Id)
                   );
@@ -271,7 +269,7 @@ public sealed class TrafficDataService
     private static HttpClient CreateGitHubClient(string token)
     {
         var client = new HttpClient { BaseAddress = new Uri("https://api.github.com/") };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("GitHubMetaTrafficViewer/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("GitHubMetaTraffic/1.0");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");

@@ -1,0 +1,37 @@
+name: Publish GitHubMeatLib (NuGet Trusted Publishing)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "githubmeatlib-v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Pack and publish GitHubMeatLib
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore ./GitHubMetaLib/GitHubMetaLib.csproj
+
+      - name: Build
+        run: dotnet build ./GitHubMetaLib/GitHubMetaLib.csproj -c Release --no-restore
+
+      - name: Pack
+        run: dotnet pack ./GitHubMetaLib/GitHubMetaLib.csproj -c Release --no-build -o ./artifacts/nuget
+
+      - name: Publish to NuGet.org via Trusted Publishing
+        run: dotnet nuget push "./artifacts/nuget/GitHubMeatLib.*.nupkg" --source "https://api.nuget.org/v3/index.json" --skip-duplicate

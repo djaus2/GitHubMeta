@@ -4,6 +4,10 @@
 
 - User prefers upgrade documentation artifacts to be mirrored under docs/upgrades/scenarios in addition to the canonical .github/upgrades/scenarios location.
 - In markdown documents, always include a blank line after headings (`#` through `######`). This applies to both generated and edited documentation files.
+- Extract shared/common functionality, including GitHub API access, database access, and other reusable components, into a reusable C# library named GitHubMetaLib for both current apps and future apps in this series. The library should securely save the PAT (Personal Access Token) in an encrypted format, while host apps will provide the token initially.
+- Label documentation for this work as refactoring.
+- Do not push changes automatically; user will push later manually and prefers spacing out pushes.
+- Use NuGet Trusted Publishing (not API keys) for package publishing.
 
 ## Chart Configuration
 

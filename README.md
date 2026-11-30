@@ -7,14 +7,29 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
 
 ## Run
 
-1. Update `startup_repos.json` with YOUR repositories to monitor.
+1. Update `repos.json` with YOUR repositories to monitor.
 2. Run console sync app: `dotnet run --project .\\GitHubMetaConsole\\GitHubMetaConsole.csproj`.
 3. Run WPF viewer app: `dotnet run --project .\\GitHubMetaWPF\\GitHubMetaWPF.csproj`.
-4. Enter a GitHub token with access to repository traffic data.
+4. Provide a GitHub token with access to repository traffic data.
    - 4.0 *See below for GitHub PAT access.*
-   - 4.1 The token is encrypted and saved with both apps.
+	  - 4.1 Set `GitHub:Token` in each host app's `appsettings.json` (`GitHubMetaConsole/appsettings.json` and `GitHubMetaWPF/appsettings.json`) or set `GITHUB_TOKEN` environment variable.
    - 4.2 With the WPF you can add and remove repositories including associated data.
 5. ***Nb:*** Both apps share the same startup json file `startup_repos.json` and the generated database `github-traffics.db` in the root solution folder.
+
+## Refactoring architecture
+
+- Shared cross-app functionality is extracted to `GitHubMetaLib`.
+- `GitHubMetaLib` contains:
+  - GitHub traffic API access
+  - SQLite schema/data access (`TrafficDataService`)
+  - Shared models and configuration loaders
+  - Common environment/path helpers
+- Token handling:
+  - Host apps provide PAT initially via `GITHUB_TOKEN` or host `appsettings.json` (`GitHub:Token`)
+  - `GitHubMetaLib` persists PAT securely via `SecureTokenStore` using DPAPI encryption (`CurrentUser`)
+  - Blank/whitespace `GitHub:Token` values are treated as missing so encrypted store fallback works
+- Host apps (`GitHubMetaConsole`, `GitHubMetaWPF`) own PAT configuration through their own `appsettings.json` files.
+- The shared library reads host-provided tokens and manages encrypted token storage.
 
 ## GitHub PAT access
 
@@ -45,7 +60,7 @@ Data is stored in `github-traffics.db` using entities:
 - SyncRun
 
 > Note: There is a sample database `github-traffics_sample.db`.  
-When you first run the app it will create a new database `github-traffics.db` and populate it with the repositories in `repos.json`. The app will then collect traffic data for each repository and store it in the database.
+When you first run the app it will create a new database `github-traffics.db` and populate it with the repositories in `startup_repos.json`. The app will then collect traffic data for each repository and store it in the database.
 
 ## Date range notes
 

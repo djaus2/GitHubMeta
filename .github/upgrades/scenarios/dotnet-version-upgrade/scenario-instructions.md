@@ -32,9 +32,15 @@
 
 ## User Preferences
 
+### Technical Preferences
+
+- Use a shared reusable C# library for cross-app functionality, including GitHub traffic API access, database access, and other common code used by current and future apps.
+- Shared library should receive GitHub PAT from each host app's appsettings, not own token storage.
+
 ### Custom Instructions
 
 #### Documentation
 
 - Mirror scenario artifacts to `docs/upgrades/scenarios/{scenarioId}` in addition to canonical `.github/upgrades/scenarios/{scenarioId}`.
 - In markdown documents, always include a blank line after headings (`#` through `######`).
+- Label documentation for this work as **refactoring**.
