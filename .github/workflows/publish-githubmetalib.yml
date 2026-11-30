@@ -11,9 +11,22 @@ permissions:
   id-token: write
 
 jobs:
+  trusted-publishing-diagnostics:
+    name: Trusted publishing diagnostics
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Print workflow identity values
+        run: |
+          echo "github.repository=${{ github.repository }}"
+          echo "github.ref=${{ github.ref }}"
+          echo "github.workflow_ref=${{ github.workflow_ref }}"
+          echo "github.actor=${{ github.actor }}"
+
   publish:
     name: Pack and publish GitHubMetaLib
     runs-on: ubuntu-latest
+    needs: trusted-publishing-diagnostics
 
     steps:
       - name: Checkout
