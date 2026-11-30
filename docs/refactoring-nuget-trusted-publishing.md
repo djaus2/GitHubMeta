@@ -19,8 +19,11 @@ In NuGet.org Trusted Publishing settings for package `GitHubMetaLib`, configure 
 - Workflow file: `.github/workflows/publish-githubmetalib.yml`
 - (Optional but recommended) branch/tag constraints matching your release process
 
+Set the GitHub Actions repository variable `NUGET_USER` to the NuGet.org username of the trusted publishing policy creator.
+
 ## Notes
 
 - The workflow grants `id-token: write` permission, required for OIDC token exchange.
+- `NuGet/login` exchanges the OIDC token for a short-lived credential used to push the package.
 - No `NUGET_API_KEY` secret is required for trusted publishing.
 - The package is packed from `GitHubMetaLib/GitHubMetaLib.csproj`.

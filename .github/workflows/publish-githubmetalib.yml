@@ -71,5 +71,13 @@ jobs:
           print(f'package.version={version.text if version is not None else "<missing>"}')
           PY
 
+      - name: Log in to NuGet.org
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
       - name: Publish to NuGet.org via Trusted Publishing
-        run: dotnet nuget push "./artifacts/nuget/GitHubMetaLib.*.nupkg" --source "https://api.nuget.org/v3/index.json" --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "./artifacts/nuget/GitHubMetaLib.*.nupkg" --api-key "$NUGET_API_KEY" --source "https://api.nuget.org/v3/index.json" --skip-duplicate
