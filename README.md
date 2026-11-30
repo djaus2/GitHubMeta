@@ -1,10 +1,9 @@
 # GitHubMeta
 
-Console and WPF apps to collect and view GitHub traffic data in SQLite.
+Console and WPF apps to collect and view GitHub traffic data in SQLite. There is now an underlying lib project that handles all GitHub intercation that is shared between the 2 and and any future related apps *(including a proposed Blazor version)*.. There will ne a Nuget version of the lib as well.
 
 > ~~Nb: The Date Filter in the WPF app currently doesn't work. *(ToDo)*~~ **Implemented. See at end.**
 
-> *Coming:* A Blazor version of the app.
 
 ## Run
 
