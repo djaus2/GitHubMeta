@@ -1,39 +1,20 @@
-name: Publish GitHubMetaLib (NuGet Trusted Publishing)
+name: Publish package
 
+# Push a tag such as v1.0.1 to publish GitHubMeta 1.0.1 to nuget.org (V1.0.1 also works).
 on:
-  workflow_dispatch:
   push:
-    tags:
-      - "githubmetalib-v*"
+    tags: ['v*', 'V*']
 
 permissions:
   contents: read
   id-token: write
 
 jobs:
-  trusted-publishing-diagnostics:
-    name: Trusted publishing diagnostics
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Print workflow identity values
-        run: |
-          echo "github.repository=${{ github.repository }}"
-          echo "github.ref=${{ github.ref }}"
-          echo "github.workflow_ref=${{ github.workflow_ref }}"
-          echo "github.actor=${{ github.actor }}"
-
   publish:
-    name: Pack and publish GitHubMetaLib
     runs-on: ubuntu-latest
-    needs: trusted-publishing-diagnostics
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
 
@@ -45,31 +26,18 @@ jobs:
 
       - name: Pack
         run: dotnet pack ./GitHubMetaLib/GitHubMetaLib.csproj -c Release --no-build -o ./artifacts/nuget
+      # Trusted Publishing: exchanges the workflow's OIDC token for a short-lived nuget.org API key.
+      - name: NuGet login
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: davidjonessportronics
+	  
 
-      - name: Print packed package identity
-        run: |
-          python - <<'PY'
-          import glob, zipfile, xml.etree.ElementTree as ET
-
-          packages = sorted(glob.glob('./artifacts/nuget/*.nupkg'))
-          if not packages:
-              raise SystemExit('No .nupkg files found in ./artifacts/nuget')
-
-          pkg = packages[-1]
-          print(f'package.file={pkg}')
-
-          with zipfile.ZipFile(pkg) as z:
-              nuspec_name = next(n for n in z.namelist() if n.endswith('.nuspec'))
-              with z.open(nuspec_name) as f:
-                  root = ET.parse(f).getroot()
-
-          ns = {'n': 'http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd'}
-          pkg_id = root.find('./n:metadata/n:id', ns)
-          version = root.find('./n:metadata/n:version', ns)
-
-          print(f'package.id={pkg_id.text if pkg_id is not None else "<missing>"}')
-          print(f'package.version={version.text if version is not None else "<missing>"}')
-          PY
 
       - name: Publish to NuGet.org via Trusted Publishing
-        run: dotnet nuget push "./artifacts/nuget/GitHubMetaLib.*.nupkg" --source "https://api.nuget.org/v3/index.json" --skip-duplicate
+        run: dotnet nuget push "./artifacts/nuget/GitHubMetaLib.*.nupkg" --source "https://api.nuget.org/v3/index.json" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --skip-duplicate
+
+
+ #     - name: Publish to NuGet.org 
+ #       run: dotnet nuget push "./artifacts/nuget/GitHubMetaLib.*.nupkg" --source "https://api.nuget.org/v3/index.json" --skip-duplicate
