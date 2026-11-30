@@ -1,22 +1,22 @@
-# Refactoring: NuGet Trusted Publishing for GitHubMeatLib
+# Refactoring: NuGet Trusted Publishing for GitHubMetaLib
 
-This workflow publishes `GitHubMeatLib` to NuGet.org using Trusted Publishing (OIDC), without storing a NuGet API key in GitHub secrets.
+This workflow publishes `GitHubMetaLib` to NuGet.org using Trusted Publishing (OIDC), without storing a NuGet API key in GitHub secrets.
 
 ## Workflow file
 
-- `.github/workflows/publish-githubmeatlib.yml`
+- `.github/workflows/publish-githubmetalib.yml`
 
 ## Trigger modes
 
 - Manual run (`workflow_dispatch`)
-- Tag push matching `githubmeatlib-v*`
+- Tag push matching `githubmetalib-v*`
 
 ## Required NuGet.org setup
 
-In NuGet.org Trusted Publishing settings for package `GitHubMeatLib`, configure publisher to trust:
+In NuGet.org Trusted Publishing settings for package `GitHubMetaLib`, configure publisher to trust:
 
 - Repository: `djaus2/GithHubMeta`
-- Workflow file: `.github/workflows/publish-githubmeatlib.yml`
+- Workflow file: `.github/workflows/publish-githubmetalib.yml`
 - (Optional but recommended) branch/tag constraints matching your release process
 
 ## Notes

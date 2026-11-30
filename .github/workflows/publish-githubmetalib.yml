@@ -1,10 +1,10 @@
-name: Publish GitHubMeatLib (NuGet Trusted Publishing)
+name: Publish GitHubMetaLib (NuGet Trusted Publishing)
 
 on:
   workflow_dispatch:
   push:
     tags:
-      - "githubmeatlib-v*"
+      - "githubmetalib-v*"
 
 permissions:
   contents: read
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   publish:
-    name: Pack and publish GitHubMeatLib
+    name: Pack and publish GitHubMetaLib
     runs-on: ubuntu-latest
 
     steps:
@@ -34,4 +34,4 @@ jobs:
         run: dotnet pack ./GitHubMetaLib/GitHubMetaLib.csproj -c Release --no-build -o ./artifacts/nuget
 
       - name: Publish to NuGet.org via Trusted Publishing
-        run: dotnet nuget push "./artifacts/nuget/GitHubMeatLib.*.nupkg" --source "https://api.nuget.org/v3/index.json" --skip-duplicate
+        run: dotnet nuget push "./artifacts/nuget/GitHubMetaLib.*.nupkg" --source "https://api.nuget.org/v3/index.json" --skip-duplicate

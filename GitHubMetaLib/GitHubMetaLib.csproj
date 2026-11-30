@@ -4,7 +4,7 @@
 	<TargetFramework>net10.0</TargetFramework>
 	<ImplicitUsings>enable</ImplicitUsings>
 	<Nullable>enable</Nullable>
-	<PackageId>GitHubMeatLib</PackageId>
+	<PackageId>GitHubMetaLib</PackageId>
 	<Version>1.0.0</Version>
 	<Authors>David Jones</Authors>
 	<Company>David Jones</Company>
