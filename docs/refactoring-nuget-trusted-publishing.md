@@ -2,6 +2,8 @@
 
 This workflow publishes `GitHubMetaLib` to NuGet.org using Trusted Publishing (OIDC), without storing a NuGet API key in GitHub secrets.
 
+Published package: https://www.nuget.org/packages/GitHubMetaLib
+
 ## Workflow file
 
 - `.github/workflows/publish-githubmetalib.yml`

@@ -8,6 +8,8 @@ This document defines ARM64 requirements for the current solution:
 - `GitHubMetaLib` (`net10.0`)
 - `GitHubMetaWPF` (`net10.0-windows`)
 
+NuGet package for the shared library: https://www.nuget.org/packages/GitHubMetaLib
+
 ## Required
 
 - Use a .NET 10 SDK/runtime that supports ARM64 on the target OS.

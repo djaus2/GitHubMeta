@@ -5,6 +5,7 @@ This document summarizes the refactoring that moved shared cross-app functionali
 ## Scope
 
 - Introduced a new shared library project: `GitHubMetaLib`.
+- Published NuGet package: https://www.nuget.org/packages/GitHubMetaLib
 - Moved shared GitHub traffic API access and SQLite database access into the library.
 - Moved shared models and common file/environment helpers into the library.
 - Updated both host apps (`GitHubMetaConsole`, `GitHubMetaWPF`) to use the shared library.

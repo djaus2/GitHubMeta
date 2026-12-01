@@ -2,6 +2,8 @@
 
 Shared library for GitHubMeta host applications.
 
+NuGet package: https://www.nuget.org/packages/GitHubMetaLib
+
 ## Purpose
 
 `GitHubMetaLib` centralizes reusable functionality used by `GitHubMetaConsole`, `GitHubMetaWPF`, and future apps in this solution.
