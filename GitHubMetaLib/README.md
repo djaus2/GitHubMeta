@@ -2,7 +2,7 @@
 
 Shared library for GitHubMeta host applications.
 
-NuGet package: https://www.nuget.org/packages/GitHubMetaLib
+- NuGet package: https://www.nuget.org/packages/GitHubMetaLib
 
 ## Purpose
 
