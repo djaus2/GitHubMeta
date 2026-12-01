@@ -1,10 +1,11 @@
 <Solution>
-  <File Path="README.md" />
   <Folder Name="/Images/">
     <File Path="Images/classic.png" />
     <File Path="Images/classic2.png" />
   </Folder>
   <Folder Name="/Solution Items/">
+    <File Path="README.md" />
+    <File Path="Directory.Packages.props" />
     <File Path="github-traffics_sample.db" />
     <File Path="startup_repos.json" />
   </Folder>
@@ -12,5 +13,3 @@
   <Project Path="GitHubMetaLib/GitHubMetaLib.csproj" />
   <Project Path="GitHubMetaWPF/GitHubMetaWPF.csproj" />
 </Solution>
-
-

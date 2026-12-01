@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
+	  <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
   </ItemGroup>
 
   <ItemGroup>

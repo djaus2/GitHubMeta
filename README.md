@@ -14,7 +14,7 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
    - 4.0 *See below for GitHub PAT access.*
 	  - 4.1 Set `GitHub:Token` in each host app's `appsettings.json` (`GitHubMetaConsole/appsettings.json` and `GitHubMetaWPF/appsettings.json`) or set `GITHUB_TOKEN` environment variable.
    - 4.2 With the WPF you can add and remove repositories including associated data.
-5. ***Nb:*** Both apps share the same startup json file `startup_repos.json` and the generated database `github-traffics.db` in the root solution folder.
+5. ***Nb:*** Both apps share the same startup json file `startup_repos.json`. The generated database `github-traffics.db` is now stored under `GitHubMetaLib\`.
 
 ## Refactoring architecture
 
@@ -61,7 +61,7 @@ Data is stored in `github-traffics.db` using entities:
 - SyncRun
 
 > Note: There is a sample database `github-traffics_sample.db`.  
-When you first run the app it will create a new database `github-traffics.db` and populate it with the repositories in `startup_repos.json`. The app will then collect traffic data for each repository and store it in the database.
+When you first run the app it will create `GitHubMetaLib\github-traffics.db` and populate it with the repositories in `startup_repos.json`. The app will then collect traffic data for each repository and store it in the database.
 
 ## Date range notes
 

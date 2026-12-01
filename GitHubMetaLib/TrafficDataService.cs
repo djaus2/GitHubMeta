@@ -8,9 +8,171 @@ public sealed class TrafficDataService
 {
     private readonly string _dbPath;
 
+    public string DatabasePath => _dbPath;
+
+    public static TrafficDataService CreateForRepoRoot(string repoRoot)
+    {
+        return new TrafficDataService(RepoEnvironment.GetDatabasePath(repoRoot));
+    }
+
     public TrafficDataService(string dbPath)
     {
         _dbPath = dbPath;
+    }
+
+    public static TokenResolutionResult ResolveToken(string appSettingsPath, string environmentVariableName = "GITHUB_TOKEN")
+    {
+        var envToken = Environment.GetEnvironmentVariable(environmentVariableName)?.Trim();
+        if (!string.IsNullOrWhiteSpace(envToken))
+        {
+            SecureTokenStore.SaveToken(envToken);
+            return new TokenResolutionResult(envToken, "Environment");
+        }
+
+        var appSettingsToken = AppSettingsLoader.LoadGitHubToken(appSettingsPath)?.Trim();
+        if (!string.IsNullOrWhiteSpace(appSettingsToken))
+        {
+            SecureTokenStore.SaveToken(appSettingsToken);
+            return new TokenResolutionResult(appSettingsToken, "AppSettings");
+        }
+
+        var secureStoreToken = SecureTokenStore.LoadToken()?.Trim();
+        if (!string.IsNullOrWhiteSpace(secureStoreToken))
+        {
+            return new TokenResolutionResult(secureStoreToken, "SecureStore");
+        }
+
+        return new TokenResolutionResult(null, "None");
+    }
+
+    public async Task<StartupInitializationResult> InitializeAsync(string startupReposPath)
+    {
+        await EnsureSchemaAsync();
+
+        var repositories = await GetRepositoryConfigsAsync();
+        var initialRepositoryCount = repositories.Count;
+        var seededRepositoryCount = 0;
+        var startupConfigRepositoryCount = 0;
+
+        if (initialRepositoryCount == 0)
+        {
+            var config = await ReposConfigLoader.LoadAsync(startupReposPath);
+            startupConfigRepositoryCount = config.Repositories.Count;
+            foreach (var repo in config.Repositories)
+            {
+                if (string.IsNullOrWhiteSpace(repo.Owner) || string.IsNullOrWhiteSpace(repo.Name))
+                {
+                    continue;
+                }
+
+                await AddOrGetRepositoryAsync(repo.Owner.Trim(), repo.Name.Trim());
+                seededRepositoryCount++;
+            }
+
+            repositories = await GetRepositoryConfigsAsync();
+        }
+
+        return new StartupInitializationResult(
+            initialRepositoryCount,
+            seededRepositoryCount,
+            repositories.Count,
+            startupConfigRepositoryCount);
+    }
+
+    public async Task<SyncBatchResult> SyncAllRepositoriesAsync(
+        string token,
+        bool todayOnly = false,
+        Action<RepoConfig>? onSyncingRepository = null)
+    {
+        var repositories = await GetRepositoryConfigsAsync();
+        return await SyncRepositoriesAsync(repositories, token, todayOnly, onSyncingRepository);
+    }
+
+    public async Task<SyncBatchResult> SyncRepositoriesAsync(
+        IReadOnlyList<RepoConfig> repositories,
+        string token,
+        bool todayOnly = false,
+        Action<RepoConfig>? onSyncingRepository = null)
+    {
+        var failures = new List<SyncFailure>();
+        var succeeded = 0;
+        var normalizedToken = token?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(normalizedToken))
+        {
+            foreach (var repo in repositories)
+            {
+                failures.Add(new SyncFailure($"{repo.Owner}/{repo.Name}", "Token is required."));
+            }
+
+            return new SyncBatchResult(repositories.Count, 0, failures);
+        }
+
+        foreach (var repo in repositories)
+        {
+            try
+            {
+                onSyncingRepository?.Invoke(repo);
+                await SyncRepositoryAsync(repo, normalizedToken, todayOnly);
+                succeeded++;
+            }
+            catch (Exception ex)
+            {
+                failures.Add(new SyncFailure($"{repo.Owner}/{repo.Name}", ex.Message));
+            }
+        }
+
+        return new SyncBatchResult(repositories.Count, succeeded, failures);
+    }
+
+    public async Task<RecentDataRefreshResult> EnsureRecentDataUpToDateAsync(
+        string token,
+        Action<RepoConfig, bool>? onSyncingRepository = null)
+    {
+        var normalizedToken = token?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedToken))
+        {
+            return new RecentDataRefreshResult(
+                SkippedDueToMissingToken: true,
+                NoRepositoriesConfigured: false,
+                UsedTodayOnly: false,
+                SyncResult: null);
+        }
+
+        SecureTokenStore.SaveToken(normalizedToken);
+
+        var repositories = await GetRepositoryConfigsAsync();
+        if (repositories.Count == 0)
+        {
+            return new RecentDataRefreshResult(
+                SkippedDueToMissingToken: false,
+                NoRepositoriesConfigured: true,
+                UsedTodayOnly: false,
+                SyncResult: null);
+        }
+
+        var today = DateTime.Today;
+        var hasTodayForAllRepos = true;
+        foreach (var repo in repositories)
+        {
+            if (!await HasTrafficForDateAsync(repo, today))
+            {
+                hasTodayForAllRepos = false;
+                break;
+            }
+        }
+
+        var syncResult = await SyncRepositoriesAsync(
+            repositories,
+            normalizedToken,
+            todayOnly: hasTodayForAllRepos,
+            onSyncingRepository: repo => onSyncingRepository?.Invoke(repo, hasTodayForAllRepos));
+
+        return new RecentDataRefreshResult(
+            SkippedDueToMissingToken: false,
+            NoRepositoriesConfigured: false,
+            UsedTodayOnly: hasTodayForAllRepos,
+            SyncResult: syncResult);
     }
 
     public async Task EnsureSchemaAsync()
@@ -70,9 +232,8 @@ public sealed class TrafficDataService
 
         if (todayOnly)
         {
-            var today = DateTime.Today;
-            views = views.Where(v => v.Date.Date == today).ToList();
-            clones = clones.Where(c => c.Date.Date == today).ToList();
+            views = FilterRecentDaysForIncrementalSync(views);
+            clones = FilterRecentDaysForIncrementalSync(clones);
         }
 
         await using var db = await OpenAsync();
@@ -89,6 +250,21 @@ public sealed class TrafficDataService
             await CompleteSyncRunAsync(db, syncRunId, DateTime.UtcNow, "Failed", ex.Message);
             throw;
         }
+    }
+
+    private static List<TrafficDay> FilterRecentDaysForIncrementalSync(List<TrafficDay> days)
+    {
+        if (days.Count == 0)
+        {
+            return days;
+        }
+
+        // Keep local today plus previous 2 days.
+        // This avoids dropping needed rows when API includes a future UTC day (timezone skew).
+        var localToday = DateTime.Today;
+        var minDateToKeep = localToday.AddDays(-2);
+        var maxDateToKeep = localToday;
+        return days.Where(d => d.Date.Date >= minDateToKeep && d.Date.Date <= maxDateToKeep).ToList();
     }
 
     public async Task<bool> HasTrafficForDateAsync(RepoConfig repo, DateTime date)
@@ -255,6 +431,12 @@ public sealed class TrafficDataService
 
     private async Task<SqliteConnection> OpenAsync()
     {
+        var dbDirectory = Path.GetDirectoryName(_dbPath);
+        if (!string.IsNullOrWhiteSpace(dbDirectory))
+        {
+            Directory.CreateDirectory(dbDirectory);
+        }
+
         var connectionString = new SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString();
         var db = new SqliteConnection(connectionString);
         await db.OpenAsync();
@@ -389,10 +571,10 @@ public sealed class TrafficDataService
                               INSERT INTO CloneDay (RepositoryId, DayIndex, Clones, UniqueCloners, Views, UniqueViewers, SyncRunId)
                               VALUES ($repositoryId, $dayIndex, $clones, $uniqueCloners, $views, $uniqueViewers, $syncRunId)
                               ON CONFLICT(RepositoryId, DayIndex) DO UPDATE SET
-                                  Clones = excluded.Clones,
-                                  UniqueCloners = excluded.UniqueCloners,
-                                  Views = excluded.Views,
-                                  UniqueViewers = excluded.UniqueViewers,
+                                  Clones = MAX(CloneDay.Clones, excluded.Clones),
+                                  UniqueCloners = MAX(CloneDay.UniqueCloners, excluded.UniqueCloners),
+                                  Views = MAX(CloneDay.Views, excluded.Views),
+                                  UniqueViewers = MAX(CloneDay.UniqueViewers, excluded.UniqueViewers),
                                   SyncRunId = excluded.SyncRunId;
                               """;
             cmd.Parameters.AddWithValue("$repositoryId", repositoryId);

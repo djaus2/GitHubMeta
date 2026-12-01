@@ -43,3 +43,33 @@ public sealed record TrafficTrendPoint(
     int UniqueCloners,
     int MaxViews,
     int MaxClones);
+
+public sealed record TokenResolutionResult(string? Token, string Source)
+{
+    public bool HasToken => !string.IsNullOrWhiteSpace(Token);
+}
+
+public sealed record StartupInitializationResult(
+    int InitialRepositoryCount,
+    int SeededRepositoryCount,
+    int FinalRepositoryCount,
+    int StartupConfigRepositoryCount)
+{
+    public bool SeedAttempted => InitialRepositoryCount == 0;
+}
+
+public sealed record SyncFailure(string Repository, string Message);
+
+public sealed record SyncBatchResult(
+    int TotalRepositories,
+    int SucceededRepositories,
+    IReadOnlyList<SyncFailure> Failures)
+{
+    public bool Succeeded => Failures.Count == 0;
+}
+
+public sealed record RecentDataRefreshResult(
+    bool SkippedDueToMissingToken,
+    bool NoRepositoriesConfigured,
+    bool UsedTodayOnly,
+    SyncBatchResult? SyncResult);

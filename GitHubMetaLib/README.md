@@ -17,6 +17,10 @@ Shared library for GitHubMeta host applications.
 - Common repo/path helpers (`RepoEnvironment`)
 - Secure PAT storage via DPAPI (`SecureTokenStore`)
 
+## Database location
+
+- The SQLite database file is stored in the library project folder: `GitHubMetaLib\\github-traffics.db`.
+
 ## Token handling
 
 Host apps supply the token initially (for example, via `GITHUB_TOKEN` or appsettings).

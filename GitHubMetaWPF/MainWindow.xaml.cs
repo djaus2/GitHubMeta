@@ -14,7 +14,6 @@ public partial class MainWindow : Window
     private const double ChartRightPadding = 10;
     private const double ChartBottomPadding = 10;
     private readonly string _repoRoot;
-    private readonly string _dbPath;
     private readonly string _reposPath;
     private readonly TrafficDataService _service;
     private List<int> _currentViewSeries = new();
@@ -97,35 +96,32 @@ public partial class MainWindow : Window
         }
 
         _repoRoot = RepoEnvironment.ResolveRepoRoot();
-        _dbPath = Path.Combine(_repoRoot, "github-traffics.db");
         _reposPath = Path.Combine(_repoRoot, "startup_repos.json");
-        var isFirstRun = !File.Exists(_dbPath);
-        _service = new TrafficDataService(_dbPath);
+        _service = TrafficDataService.CreateForRepoRoot(_repoRoot);
 
-        DbPathTextBox.Text = _dbPath;
+        DbPathTextBox.Text = _service.DatabasePath;
         ReposPathTextBox.Text = _reposPath;
         var appSettingsPath = Path.Combine(_repoRoot, "GitHubMetaWPF", "appsettings.json");
-        TokenPasswordBox.Password = Environment.GetEnvironmentVariable("GITHUB_TOKEN")
-                                  ?? AppSettingsLoader.LoadGitHubToken(appSettingsPath)
-                                  ?? SecureTokenStore.LoadToken()
-                                  ?? string.Empty;
+        TokenPasswordBox.Password = TrafficDataService.ResolveToken(appSettingsPath).Token ?? string.Empty;
 
         var today = DateTime.Today;
         ToDatePicker.SelectedDate = today;
         FromDatePicker.SelectedDate = today.AddDays(-(DefaultRangeDays - 1));
         ApplyDisplayMode();
 
-        Loaded += async (_, _) => await MainWindow_Loaded(isFirstRun);
+        Loaded += async (_, _) => await MainWindow_Loaded();
     }
 
-    private async Task MainWindow_Loaded(bool isFirstRun)
+    private async Task MainWindow_Loaded()
     {
         await RunBusyOperationAsync(async () =>
         {
-            await _service.EnsureSchemaAsync();
-            if (isFirstRun)
+            var initResult = await _service.InitializeAsync(_reposPath);
+            if (initResult.SeedAttempted)
             {
-                await SeedRepositoriesFromStartupConfigAsync();
+                StatusTextBlock.Text = initResult.StartupConfigRepositoryCount == 0
+                    ? "No startup repositories found for first run."
+                    : "Seeded repositories from startup_repos.json.";
             }
 
             await RefreshRepositoriesAsync();
@@ -133,28 +129,6 @@ public partial class MainWindow : Window
             await RefreshRepositoriesAsync();
             await LoadDataAsync();
         });
-    }
-
-    private async Task SeedRepositoriesFromStartupConfigAsync()
-    {
-        var config = await ReposConfigLoader.LoadAsync(_reposPath);
-        if (config.Repositories.Count == 0)
-        {
-            StatusTextBlock.Text = "No startup repositories found for first run.";
-            return;
-        }
-
-        foreach (var repo in config.Repositories)
-        {
-            if (string.IsNullOrWhiteSpace(repo.Owner) || string.IsNullOrWhiteSpace(repo.Name))
-            {
-                continue;
-            }
-
-            await _service.AddOrGetRepositoryAsync(repo.Owner.Trim(), repo.Name.Trim());
-        }
-
-        StatusTextBlock.Text = "Seeded repositories from startup_repos.json.";
     }
 
     private async void SyncButton_Click(object sender, RoutedEventArgs e)
@@ -168,23 +142,22 @@ public partial class MainWindow : Window
                 return;
             }
 
-            SecureTokenStore.SaveToken(token);
+            var syncResult = await _service.SyncAllRepositoriesAsync(
+                token,
+                onSyncingRepository: repo => StatusTextBlock.Text = $"Syncing {repo.Owner}/{repo.Name}...");
 
-            var repositories = await _service.GetRepositoryConfigsAsync();
-            if (repositories.Count == 0)
+            if (syncResult.TotalRepositories == 0)
             {
                 StatusTextBlock.Text = "No repositories in database. Add one first.";
                 return;
             }
 
-            var failures = await SyncRepositoriesAsync(repositories, token, "Syncing");
-
             await RefreshRepositoriesAsync();
             await LoadDataAsync();
 
-            StatusTextBlock.Text = failures.Count == 0
+            StatusTextBlock.Text = syncResult.Succeeded
                 ? "Sync completed."
-                : $"Sync completed with {failures.Count} failure(s).";
+                : $"Sync completed with {syncResult.Failures.Count} failure(s).";
         });
     }
 
@@ -1077,81 +1050,47 @@ public partial class MainWindow : Window
 
         await RunBusyOperationAsync(async () =>
         {
-            var failures = await SyncRepositoriesAsync(
+            var syncResult = await _service.SyncRepositoriesAsync(
                 [new RepoConfig { Owner = owner, Name = name }],
                 token,
-                "Scanning");
+                onSyncingRepository: repo => StatusTextBlock.Text = $"Scanning {repo.Owner}/{repo.Name}...");
 
             await RefreshRepositoriesAsync();
             await LoadDataAsync();
 
-            StatusTextBlock.Text = failures.Count == 0
+            StatusTextBlock.Text = syncResult.Succeeded
                 ? $"Added and scanned {repoFullName}."
-                : $"Added {repoFullName}, but scan failed: {failures[0]}";
+                : $"Added {repoFullName}, but scan failed: {syncResult.Failures[0].Repository}: {syncResult.Failures[0].Message}";
         });
     }
 
     private async Task EnsureRecentDataUpToDateAsync()
     {
-        var token = TokenPasswordBox.Password.Trim();
-        if (string.IsNullOrWhiteSpace(token))
+        var refreshResult = await _service.EnsureRecentDataUpToDateAsync(
+            TokenPasswordBox.Password,
+            onSyncingRepository: (repo, todayOnly) =>
+            {
+                StatusTextBlock.Text = todayOnly
+                    ? $"Refreshing today for {repo.Owner}/{repo.Name}..."
+                    : $"Reloading all data for {repo.Owner}/{repo.Name}...";
+            });
+
+        if (refreshResult.SkippedDueToMissingToken)
         {
             StatusTextBlock.Text = "Token not set. Skipping startup refresh.";
             return;
         }
 
-        SecureTokenStore.SaveToken(token);
-
-        var repositories = await _service.GetRepositoryConfigsAsync();
-        if (repositories.Count == 0)
+        if (refreshResult.NoRepositoriesConfigured || refreshResult.SyncResult is null)
         {
             return;
         }
 
-        var today = DateTime.Today;
-        var hasTodayForAllRepos = true;
-        foreach (var repo in repositories)
-        {
-            if (!await _service.HasTrafficForDateAsync(repo, today))
-            {
-                hasTodayForAllRepos = false;
-                break;
-            }
-        }
-
-        var failures = await SyncRepositoriesAsync(
-            repositories,
-            token,
-            hasTodayForAllRepos ? "Refreshing today for" : "Reloading all data for",
-            syncTodayOnly: hasTodayForAllRepos);
-        StatusTextBlock.Text = failures.Count == 0
-            ? hasTodayForAllRepos
+        StatusTextBlock.Text = refreshResult.SyncResult.Succeeded
+            ? refreshResult.UsedTodayOnly
                 ? "Startup refresh completed (today only)."
                 : "Startup refresh completed (full reload)."
-            : $"Startup refresh completed with {failures.Count} failure(s).";
-    }
-
-    private async Task<List<string>> SyncRepositoriesAsync(
-        IReadOnlyList<RepoConfig> repositories,
-        string token,
-        string operationPrefix,
-        bool syncTodayOnly = false)
-    {
-        var failures = new List<string>();
-        foreach (var repo in repositories)
-        {
-            try
-            {
-                StatusTextBlock.Text = $"{operationPrefix} {repo.Owner}/{repo.Name}...";
-                await _service.SyncRepositoryAsync(repo, token, syncTodayOnly);
-            }
-            catch (Exception ex)
-            {
-                failures.Add($"{repo.Owner}/{repo.Name}: {ex.Message}");
-            }
-        }
-
-        return failures;
+            : $"Startup refresh completed with {refreshResult.SyncResult.Failures.Count} failure(s).";
     }
 
     private async Task RunBusyOperationAsync(Func<Task> operation)

@@ -18,7 +18,7 @@ public static class RepoEnvironment
         return Directory.GetCurrentDirectory();
     }
 
-    public static string GetDatabasePath(string repoRoot) => Path.Combine(repoRoot, "github-traffics.db");
+    public static string GetDatabasePath(string repoRoot) => Path.Combine(repoRoot, "GitHubMetaLib", "github-traffics.db");
 
     public static string GetStartupReposPath(string repoRoot) => Path.Combine(repoRoot, "startup_repos.json");
 }

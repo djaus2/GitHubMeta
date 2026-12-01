@@ -9,6 +9,10 @@
 - Do not push changes automatically; user will push later manually and prefers spacing out pushes.
 - Use NuGet Trusted Publishing (not API keys) for package publishing.
 
+## Data Refresh
+
+- At app startup, perform an incremental refresh to reload the last 3 days of traffic data.
+
 ## Chart Configuration
 
 - For traffic dashboard charts, remove date-axis labels for now and use 1/5/10/20/50/100/200/500-style vertical tick scales. If max <= 10, use step 1; if max <= 25, use step 5; if max <= 50, use step 10; continue the same 1/5/10 scaling pattern for larger ranges.
