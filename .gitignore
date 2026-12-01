@@ -58,3 +58,4 @@ nunit-*.xml
 /.vs
 /github-traffic.db
 /github-traffics.db
+/GitHubMetaLib/github-traffics.db
