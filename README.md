@@ -19,7 +19,7 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
 ## Refactoring architecture
 
 - Shared cross-app functionality is extracted to `GitHubMetaLib`.
-- NuGet package: https://www.nuget.org/packages/GitHubMetaLib
+  - NuGet package: https://www.nuget.org/packages/GitHubMetaLib
 - `GitHubMetaLib` contains:
   - GitHub traffic API access
   - SQLite schema/data access (`TrafficDataService`)
