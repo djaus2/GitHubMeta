@@ -5,7 +5,7 @@
 	<ImplicitUsings>enable</ImplicitUsings>
 	<Nullable>enable</Nullable>
 	<PackageId>GitHubMetaLib</PackageId>
-	<Version>1.0.1</Version>
+	<Version>1.1.0</Version>
 	<Authors>David Jones</Authors>
 	<Company>David Jones</Company>
 	<Description>Shared library for GitHub traffic API access, SQLite data access, and secure PAT storage used by GitHubMeta applications.</Description>

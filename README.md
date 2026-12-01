@@ -2,9 +2,6 @@
 
 Console and WPF apps to collect and view GitHub traffic data in SQLite. There is now an underlying lib project that handles all GitHub intercation that is shared between the 2 and and any future related apps *(including a proposed Blazor version)*.. There will ne a Nuget version of the lib as well.
 
-> ~~Nb: The Date Filter in the WPF app currently doesn't work. *(ToDo)*~~ **Implemented. See at end.**
-
-
 ## Run
 
 1. Update `repos.json` with YOUR repositories to monitor.
@@ -12,14 +9,14 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
 3. Run WPF viewer app: `dotnet run --project .\\GitHubMetaWPF\\GitHubMetaWPF.csproj`.
 4. Provide a GitHub token with access to repository traffic data.
    - 4.0 *See below for GitHub PAT access.*
-	  - 4.1 Set `GitHub:Token` in each host app's `appsettings.json` (`GitHubMetaConsole/appsettings.json` and `GitHubMetaWPF/appsettings.json`) or set `GITHUB_TOKEN` environment variable.
+      - 4.1 Set `GitHub:Token` in each host app's `appsettings.json` (`GitHubMetaConsole/appsettings.json` and `GitHubMetaWPF/appsettings.json`) or set `GITHUB_TOKEN` environment variable.
    - 4.2 With the WPF you can add and remove repositories including associated data.
 5. ***Nb:*** Both apps share the same startup json file `startup_repos.json`. The generated database `github-traffics.db` is now stored under `GitHubMetaLib\`.
 
 ## Refactoring architecture
 
 - Shared cross-app functionality is extracted to `GitHubMetaLib`.
-  - NuGet package: https://www.nuget.org/packages/GitHubMetaLib
+  - NuGet package: <https://www.nuget.org/packages/GitHubMetaLib>
 - `GitHubMetaLib` contains:
   - GitHub traffic API access
   - SQLite schema/data access (`TrafficDataService`)
@@ -55,6 +52,7 @@ dotnet run --project .\GitHubMetaConsole\GitHubMetaConsole.csproj
 
 Data is stored in `github-traffics.db` using entities:
 
+- This file is now in the shared library project `GitHubMetaLib\github-traffics.db` and is used by both apps.
 - Repository
 - ViewDay (day index table)
 - CloneDay (references day index and stores clones + views metrics)
@@ -65,7 +63,6 @@ When you first run the app it will create `GitHubMetaLib\github-traffics.db` and
 
 ## Date range notes
 
-- **Has now been fully implemented in the WPF app.**
 - Default range is the last **14 days including today** (`today - 13` through `today`).
 - Date pickers enforce a valid range at all times (`From <= To`).
   - If `From` is set after `To`, `To` is moved to match `From`.
