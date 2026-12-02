@@ -10,7 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-	  <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
+	  <!-- Local Lib: -->
+	  <!-- ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" / -->
+	  <!-- Nuget Package: -->
+      <PackageReference Include="GitHubMetaLib" />
   </ItemGroup>
 
   <ItemGroup>

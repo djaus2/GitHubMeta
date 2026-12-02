@@ -92,3 +92,28 @@ If a repository appears stale and you want to force a fresh reload:
 3. Add/select the same repository again.
 
 This forces a fresh load for that repository because it is re-added and then scanned again.
+
+## Build warnings caught and why they were fixed
+
+### CA1416 (platform compatibility) in `GitHubMetaLib`
+
+**What was caught**
+- Build warnings in `TrafficDataService` for calls to:
+  - `SecureTokenStore.SaveToken(...)`
+  - `SecureTokenStore.LoadToken()`
+- Warning: `CA1416` (call site reachable on all platforms, but API is Windows-only).
+
+**Why it happened**
+- `GitHubMetaLib` targets `net10.0` (cross-platform).
+- `SecureTokenStore` uses Windows DPAPI and is marked Windows-only.
+- New shared workflows (`ResolveToken`, `EnsureRecentDataUpToDateAsync`) called token-store methods from cross-platform entry points.
+
+**Fix applied**
+- Added OS guards in `TrafficDataService`:
+  - `SaveTokenIfSupported(...)`
+  - `LoadTokenIfSupported()`
+- These wrappers call secure-store APIs only when `OperatingSystem.IsWindows()` is true.
+
+**Reason for fixing (instead of ignoring)**
+- Runtime would be fine on Windows, but the library is intended for NuGet reuse.
+- Keeping CA1416 unresolved would leave platform-compatibility debt for non-Windows consumers and future CI/static analysis.

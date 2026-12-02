@@ -25,18 +25,18 @@ public sealed class TrafficDataService
         var envToken = Environment.GetEnvironmentVariable(environmentVariableName)?.Trim();
         if (!string.IsNullOrWhiteSpace(envToken))
         {
-            SecureTokenStore.SaveToken(envToken);
+            SaveTokenIfSupported(envToken);
             return new TokenResolutionResult(envToken, "Environment");
         }
 
         var appSettingsToken = AppSettingsLoader.LoadGitHubToken(appSettingsPath)?.Trim();
         if (!string.IsNullOrWhiteSpace(appSettingsToken))
         {
-            SecureTokenStore.SaveToken(appSettingsToken);
+            SaveTokenIfSupported(appSettingsToken);
             return new TokenResolutionResult(appSettingsToken, "AppSettings");
         }
 
-        var secureStoreToken = SecureTokenStore.LoadToken()?.Trim();
+        var secureStoreToken = LoadTokenIfSupported()?.Trim();
         if (!string.IsNullOrWhiteSpace(secureStoreToken))
         {
             return new TokenResolutionResult(secureStoreToken, "SecureStore");
@@ -139,7 +139,7 @@ public sealed class TrafficDataService
                 SyncResult: null);
         }
 
-        SecureTokenStore.SaveToken(normalizedToken);
+        SaveTokenIfSupported(normalizedToken);
 
         var repositories = await GetRepositoryConfigsAsync();
         if (repositories.Count == 0)
@@ -173,6 +173,24 @@ public sealed class TrafficDataService
             NoRepositoriesConfigured: false,
             UsedTodayOnly: hasTodayForAllRepos,
             SyncResult: syncResult);
+    }
+
+    private static void SaveTokenIfSupported(string token)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            SecureTokenStore.SaveToken(token);
+        }
+    }
+
+    private static string? LoadTokenIfSupported()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return SecureTokenStore.LoadToken();
+        }
+
+        return null;
     }
 
     public async Task EnsureSchemaAsync()

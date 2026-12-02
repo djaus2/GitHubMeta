@@ -7,7 +7,7 @@
 	<PackageId>GitHubMetaLib</PackageId>
 	<Version>1.1.0</Version>
 	<Authors>David Jones</Authors>
-	<Company>David Jones</Company>
+	<Company>Sportronics</Company>
 	<Description>Shared library for GitHub traffic API access, SQLite data access, and secure PAT storage used by GitHubMeta applications.</Description>
 	<PackageTags>github;traffic;sqlite;wpf;console;dpapi</PackageTags>
 	<PackageProjectUrl>https://github.com/djaus2/GithHubMeta</PackageProjectUrl>
@@ -16,10 +16,21 @@
 	<PackageLicenseExpression>MIT</PackageLicenseExpression>
 	<PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
 	<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
-	<IncludeSymbols>true</IncludeSymbols>
-	<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 	<PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+	<PropertyGroup>
+		<PublishRepositoryUrl>true</PublishRepositoryUrl>
+		<EmbedUntrackedSources>true</EmbedUntrackedSources>
+		<DebugType>portable</DebugType>
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />
+	</ItemGroup>
+
 
   <ItemGroup>
 	<None Include="README.md" Pack="true" PackagePath="\" />
