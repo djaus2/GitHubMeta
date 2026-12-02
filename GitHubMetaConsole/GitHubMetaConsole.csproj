@@ -7,12 +7,13 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-	<ItemGroup>
-		<!-- Local Lib: -->
-		<!-- ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" / -->
-		<!-- Nuget Package: -->
-		<PackageReference Include="GitHubMetaLib" />
-	</ItemGroup>
+    <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+        <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(Configuration)' != 'Release'">
+        <PackageReference Include="GitHubMetaLib" />
+    </ItemGroup>
 
   <ItemGroup>
     <None Update="appsettings.json">

@@ -9,11 +9,12 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
-  <ItemGroup>
-	  <!-- Local Lib: -->
-	  <!-- ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" / -->
-	  <!-- Nuget Package: -->
-      <PackageReference Include="GitHubMetaLib" />
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' != 'Release'">
+    <PackageReference Include="GitHubMetaLib" />
   </ItemGroup>
 
   <ItemGroup>
