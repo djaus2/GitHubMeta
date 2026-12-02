@@ -1,0 +1,278 @@
+@page "/admin"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@implements IDisposable
+@inject TrafficDataService Service
+@inject TrafficSyncCoordinator Coordinator
+@inject GitHubSessionStore Sessions
+@inject GitHubRepoClient RepoClient
+@inject GitHubMetaPaths Paths
+
+<PageTitle>Admin — GitHub Traffic</PageTitle>
+
+<h1>Admin</h1>
+
+<section class="card">
+    <h2>Account</h2>
+    <dl class="kv">
+        <dt>GitHub user</dt><dd><a href="https://github.com/@_login" target="_blank" rel="noopener">@_login</a> (two-factor authentication verified)</dd>
+        <dt>Database</dt><dd><code>@Paths.DatabasePath</code></dd>
+        <dt>Last sync</dt><dd>@(Coordinator.LastSyncUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "-")</dd>
+    </dl>
+    @if (_token is null)
+    {
+        <p class="error">Your GitHub session has expired. <a href="login" data-enhance-nav="false">Sign in again</a>.</p>
+    }
+</section>
+
+<section class="card">
+    <h2>Sync from GitHub</h2>
+    <div class="row">
+        <button class="btn btn-primary" disabled="@(Coordinator.IsBusy || _token is null || TrackedMine.Count == 0)" @onclick="SyncTrackedAsync">Sync my tracked repos (@TrackedMine.Count)</button>
+        @if (Coordinator.IsBusy)
+        {
+            <span class="spinner" aria-hidden="true"></span>
+        }
+        <span class="status">@Coordinator.Status</span>
+    </div>
+    @if (_failures.Count > 0)
+    {
+        <ul class="error">
+            @foreach (var f in _failures)
+            {
+                <li><strong>@f.Repository</strong>: @f.Message</li>
+            }
+        </ul>
+    }
+</section>
+
+<section class="card">
+    <h2>My GitHub repositories</h2>
+    <p class="muted small">Repositories you can push to. Traffic for tracked repositories (including private ones) is shown on the public dashboard.</p>
+    <div class="row">
+        <input type="search" placeholder="Search name, visibility, status or date" @bind="_filter" @bind:event="oninput" />
+        <label class="inline"><input type="checkbox" @bind="_trackedOnly" /> Tracked only</label>
+        <button class="btn" disabled="@(_loading || _token is null)" @onclick="LoadGitHubReposAsync">Reload from GitHub</button>
+        @if (_loading)
+        {
+            <span class="spinner" aria-hidden="true"></span>
+        }
+    </div>
+    @if (_loadError is not null)
+    {
+        <p class="error">@_loadError</p>
+    }
+    @if (_message is not null)
+    {
+        <p class="status">@_message</p>
+    }
+    <table class="data">
+        <thead>
+            <tr>
+                <th class="sortable" @onclick="() => SortBy(SortColumn.Name)">Repository@(SortMark(SortColumn.Name))</th>
+                <th class="sortable" @onclick="() => SortBy(SortColumn.Visibility)">Visibility@(SortMark(SortColumn.Visibility))</th>
+                <th class="sortable" @onclick="() => SortBy(SortColumn.LastModified)">Last modified@(SortMark(SortColumn.LastModified))</th>
+                <th class="sortable" @onclick="() => SortBy(SortColumn.Status)">Status@(SortMark(SortColumn.Status))</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var repo in VisibleRepos)
+            {
+                var trackedId = TrackedId(repo);
+                <tr>
+                    <td><a href="https://github.com/@repo.FullName" target="_blank" rel="noopener">@repo.FullName</a></td>
+                    <td>@Visibility(repo)</td>
+                    <td>@FormatDate(repo)</td>
+                    <td class="actions">
+                        @if (trackedId is null)
+                        {
+                            <button class="btn btn-small" disabled="@Coordinator.IsBusy" @onclick="() => TrackAsync(repo)">Track</button>
+                        }
+                        else if (_confirmRemoveId == trackedId)
+                        {
+                            <span>Stop tracking and delete its data?</span>
+                            <button class="btn btn-danger btn-small" @onclick="() => UntrackAsync(repo, trackedId.Value)">Yes, remove</button>
+                            <button class="btn btn-small" @onclick="() => _confirmRemoveId = null">Cancel</button>
+                        }
+                        else
+                        {
+                            <span class="muted small">Tracked</span>
+                            <button class="btn btn-small" disabled="@Coordinator.IsBusy" @onclick="() => _confirmRemoveId = trackedId">Untrack</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private string _login = "";
+    private string? _token;
+    private List<GitHubRepo> _gitHubRepos = [];
+    private Dictionary<string, long> _tracked = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<SyncFailure> _failures = [];
+    private string _filter = "";
+    private bool _trackedOnly;
+    private bool _loading;
+    private string? _loadError;
+    private string? _message;
+    private long? _confirmRemoveId;
+
+    private enum SortColumn { Name, Visibility, LastModified, Status }
+
+    private SortColumn _sortColumn = SortColumn.LastModified;
+    private bool _sortDescending = true;
+
+    private IEnumerable<GitHubRepo> VisibleRepos
+    {
+        get
+        {
+            var search = _filter.Trim();
+            var repos = _gitHubRepos.Where(r =>
+                (!_trackedOnly || _tracked.ContainsKey(r.FullName))
+                && (search.Length == 0
+                    || r.FullName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || Visibility(r).Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || Status(r).Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || FormatDate(r).Contains(search, StringComparison.OrdinalIgnoreCase)));
+
+            IOrderedEnumerable<GitHubRepo> sorted = _sortColumn switch
+            {
+                SortColumn.Visibility => Order(repos, Visibility),
+                SortColumn.Status => Order(repos, Status),
+                SortColumn.LastModified => _sortDescending
+                    ? repos.OrderByDescending(r => r.LastModifiedUtc ?? DateTime.MinValue)
+                    : repos.OrderBy(r => r.LastModifiedUtc ?? DateTime.MaxValue),
+                _ => Order(repos, r => r.FullName)
+            };
+            return sorted.ThenBy(r => r.FullName, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private IOrderedEnumerable<GitHubRepo> Order(IEnumerable<GitHubRepo> repos, Func<GitHubRepo, string> key) =>
+        _sortDescending
+            ? repos.OrderByDescending(key, StringComparer.OrdinalIgnoreCase)
+            : repos.OrderBy(key, StringComparer.OrdinalIgnoreCase);
+
+    private void SortBy(SortColumn column)
+    {
+        if (_sortColumn == column)
+        {
+            _sortDescending = !_sortDescending;
+        }
+        else
+        {
+            _sortColumn = column;
+            _sortDescending = column == SortColumn.LastModified;
+        }
+    }
+
+    private string SortMark(SortColumn column) => _sortColumn != column ? "" : _sortDescending ? " ▼" : " ▲";
+
+    private static string Visibility(GitHubRepo repo) => repo.IsPrivate ? "Private" : "Public";
+
+    private string Status(GitHubRepo repo) => _tracked.ContainsKey(repo.FullName) ? "Tracked" : "Not tracked";
+
+    private static string FormatDate(GitHubRepo repo) =>
+        repo.LastModifiedUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-";
+
+    private List<RepoConfig> TrackedMine => _gitHubRepos
+        .Where(r => _tracked.ContainsKey(r.FullName))
+        .Select(r => new RepoConfig { Owner = r.Owner, Name = r.Name })
+        .ToList();
+
+    private long? TrackedId(GitHubRepo repo) => _tracked.TryGetValue(repo.FullName, out var id) ? id : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Coordinator.StatusChanged += OnStatusChanged;
+        Coordinator.DataChanged += OnDataChanged;
+
+        var user = (await AuthState).User;
+        _login = user.Identity?.Name ?? "";
+        _token = Sessions.GetToken(user);
+
+        await RefreshTrackedAsync();
+        await LoadGitHubReposAsync();
+    }
+
+    private async Task LoadGitHubReposAsync()
+    {
+        _loadError = null;
+        if (_token is null)
+        {
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            _gitHubRepos = (await RepoClient.GetPushableRepositoriesAsync(_token)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _loadError = $"Could not load repositories from GitHub: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task RefreshTrackedAsync()
+    {
+        var tracked = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, name) in await Service.GetRepositoriesAsync())
+        {
+            tracked.TryAdd(name, id);
+        }
+
+        _tracked = tracked;
+    }
+
+    private async Task SyncTrackedAsync()
+    {
+        _failures = [];
+        _message = null;
+        var result = await Coordinator.SyncAsync(TrackedMine, _token);
+        _failures = result?.Failures ?? [];
+    }
+
+    private async Task TrackAsync(GitHubRepo repo)
+    {
+        _failures = [];
+        await Coordinator.AddRepositoryAsync(repo.Owner, repo.Name);
+        await RefreshTrackedAsync();
+
+        var result = await Coordinator.SyncAsync([new RepoConfig { Owner = repo.Owner, Name = repo.Name }], _token);
+        _failures = result?.Failures ?? [];
+        _message = result is { Succeeded: true }
+            ? $"Tracking {repo.FullName}; traffic loaded."
+            : $"Tracking {repo.FullName}, but loading its traffic failed.";
+    }
+
+    private async Task UntrackAsync(GitHubRepo repo, long id)
+    {
+        _confirmRemoveId = null;
+        await Coordinator.RemoveRepositoryAsync(id);
+        await RefreshTrackedAsync();
+        _message = $"Stopped tracking {repo.FullName} and removed its data.";
+    }
+
+    private void OnStatusChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnDataChanged() => _ = InvokeAsync(async () =>
+    {
+        await RefreshTrackedAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Coordinator.StatusChanged -= OnStatusChanged;
+        Coordinator.DataChanged -= OnDataChanged;
+    }
+}

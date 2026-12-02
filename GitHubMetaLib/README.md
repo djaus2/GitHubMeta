@@ -16,6 +16,7 @@ Shared library for GitHubMeta host applications.
 - Shared models and repository config loading
 - Common repo/path helpers (`RepoEnvironment`)
 - Secure PAT storage via DPAPI (`SecureTokenStore`)
+- Shared user secrets store for apps (`GitHubMetaUserSecrets.Id`; `dotnet user-secrets set ... --project GitHubMetaLib`)
 
 ## Database location
 

@@ -9,6 +9,7 @@
     <File Path="github-traffics_sample.db" />
     <File Path="startup_repos.json" />
   </Folder>
+  <Project Path="GitHubMetaBla/GitHubMetaBla.csproj" />
   <Project Path="GitHubMetaConsole/GitHubMetaConsole.csproj" />
   <Project Path="GitHubMetaLib/GitHubMetaLib.csproj" />
   <Project Path="GitHubMetaWPF/GitHubMetaWPF.csproj" />

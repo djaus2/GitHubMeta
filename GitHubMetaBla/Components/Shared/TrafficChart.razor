@@ -1,0 +1,135 @@
+@* SVG line chart. Vertical ticks use the 1/5/10 scale; no date-axis labels; x ticks skip the origin. *@
+
+<div class="chart-card">
+    <div class="chart-title">@Title</div>
+    <div class="chart-sub">Y-axis: Count • X-axis: Date (oldest → today)</div>
+    <svg viewBox="0 0 @Width @Height" class="chart" role="img" aria-label="@Title">
+        <rect x="@Left" y="@Top" width="@PlotWidth" height="@PlotHeight" class="plot-bg" />
+
+        @foreach (var tick in YTicks)
+        {
+            var y = YFor(tick);
+            <line x1="@Left" y1="@F(y)" x2="@(Left + PlotWidth)" y2="@F(y)" class="grid" />
+            @SvgText(Left - 6, y + 3, "tick-label", "end", tick.ToString("N0"))
+        }
+
+        <line x1="@Left" y1="@Top" x2="@Left" y2="@(Top + PlotHeight)" class="axis" />
+        <line x1="@Left" y1="@(Top + PlotHeight)" x2="@(Left + PlotWidth)" y2="@(Top + PlotHeight)" class="axis" />
+        <text x="@(Left - 6)" y="@(Top + PlotHeight + 3)" class="tick-label" text-anchor="end">0</text>
+
+        @foreach (var day in XTickDays)
+        {
+            var x = XForDay(day);
+            <line x1="@F(x)" y1="@(Top + PlotHeight)" x2="@F(x)" y2="@(Top + PlotHeight - 5)" class="tick" />
+        }
+
+        @if (Values.Count > 0)
+        {
+            <polyline points="@Polyline" fill="none" stroke="@Color" stroke-width="2" />
+            @for (var i = 0; i < Values.Count; i++)
+            {
+                var x = XForIndex(i);
+                var y = YFor(Values[i]);
+                <circle cx="@F(x)" cy="@F(y)" r="3.5" fill="@Color" class="point">
+                    <title>@Dates[i].ToString("ddd yyyy-MM-dd") — @SeriesName: @Values[i].ToString("N0")</title>
+                </circle>
+            }
+        }
+        else
+        {
+            @SvgText(Left + PlotWidth / 2, Top + PlotHeight / 2, "muted", "middle", "No data")
+        }
+
+        <text x="@(Left + PlotWidth)" y="@(Height - 4)" text-anchor="end" class="tick-label">Today</text>
+        <text x="@(Left + PlotWidth / 2)" y="@(Height - 4)" text-anchor="middle" class="tick-label">Days ago</text>
+    </svg>
+</div>
+
+@code {
+    private const double Width = 560;
+    private const double Height = 250;
+    private const double Left = 44;
+    private const double Top = 10;
+    private const double Right = 12;
+    private const double Bottom = 24;
+    private const double PlotWidth = Width - Left - Right;
+    private const double PlotHeight = Height - Top - Bottom;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string SeriesName { get; set; } = "Value";
+    [Parameter] public string Color { get; set; } = "#1F6FEB";
+    [Parameter] public IReadOnlyList<int> Values { get; set; } = [];
+    [Parameter] public IReadOnlyList<DateTime> Dates { get; set; } = [];
+    [Parameter] public int RangeDays { get; set; } = 14;
+
+    private int _axisMax = 1;
+    private List<int> YTicks = [];
+    private List<int> XTickDays = [];
+    private string Polyline = "";
+
+    protected override void OnParametersSet()
+    {
+        var max = Values.Count == 0 ? 0 : Values.Max();
+        var step = GetVerticalTickStep(max);
+        _axisMax = Math.Max(step, (int)Math.Ceiling(max / (double)step) * step);
+        YTicks = [];
+        for (var t = step; t <= _axisMax; t += step)
+        {
+            YTicks.Add(t);
+        }
+
+        XTickDays = [];
+        var range = Math.Max(1, RangeDays);
+        var interval = GetHorizontalTickIntervalDays(range);
+        for (var day = 1 + interval; day <= range; day += interval)
+        {
+            XTickDays.Add(day);
+        }
+        if (range > 1 && (range - 1) % interval != 0)
+        {
+            XTickDays.Add(range);
+        }
+
+        Polyline = string.Join(" ", Values.Select((v, i) => $"{F(XForIndex(i))},{F(YFor(v))}"));
+    }
+
+    private double YFor(int value) => Top + PlotHeight - value / (double)_axisMax * PlotHeight;
+
+    private double XForIndex(int i) => Values.Count <= 1 ? Left : Left + i / (double)(Values.Count - 1) * PlotWidth;
+
+    private double XForDay(int day) => Left + (day - 1) / (double)Math.Max(1, RangeDays - 1) * PlotWidth;
+
+    // Razor treats <text> inside code blocks as a directive, so SVG text elements there are emitted as markup.
+    private static MarkupString SvgText(double x, double y, string cssClass, string anchor, string content) =>
+        new($"<text x=\"{F(x)}\" y=\"{F(y)}\" class=\"{cssClass}\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(content)}</text>");
+
+    private static string F(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    public static int GetVerticalTickStep(int maxValue)
+    {
+        if (maxValue <= 0)
+        {
+            return 1;
+        }
+
+        var scale = 1;
+        while (scale <= int.MaxValue / 10)
+        {
+            if (maxValue <= 10 * scale) return scale;
+            if (maxValue <= 25 * scale) return 5 * scale;
+            if (maxValue <= 50 * scale) return 10 * scale;
+            scale *= 10;
+        }
+
+        return Math.Max(1, maxValue / 10);
+    }
+
+    private static int GetHorizontalTickIntervalDays(int rangeDays) => rangeDays switch
+    {
+        <= 14 => 1,
+        <= 30 => 5,
+        <= 60 => 7,
+        <= 120 => 14,
+        _ => 30
+    };
+}

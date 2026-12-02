@@ -1,0 +1,213 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IDisposable
+@inject TrafficDataService Service
+@inject TrafficSyncCoordinator Coordinator
+
+<PageTitle>GitHub Traffic Dashboard</PageTitle>
+
+<h1>GitHub Traffic Dashboard</h1>
+
+<section class="card filters">
+    <label>
+        Repository
+        <select @bind="SelectedRepoId" @bind:after="LoadDataAsync">
+            @if (_repos.Count == 0)
+            {
+                <option value="0">(no repositories)</option>
+            }
+            @foreach (var repo in _repos)
+            {
+                <option value="@repo.Id">@repo.Name</option>
+            }
+        </select>
+    </label>
+    <label>
+        From
+        <input type="date" @bind="FromDate" @bind:after="OnFromChangedAsync" max="@ToDate.ToString("yyyy-MM-dd")" />
+    </label>
+    <label>
+        To
+        <input type="date" @bind="ToDate" @bind:after="OnToChangedAsync" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+    </label>
+    <div class="presets">
+        @foreach (var days in new[] { 7, 14, 30, 90 })
+        {
+            var d = days;
+            <button class="btn btn-small" @onclick="() => ApplyPresetAsync(d)">@d d</button>
+        }
+    </div>
+    <div class="modes" role="radiogroup">
+        @foreach (var m in Enum.GetValues<DisplayMode>())
+        {
+            var mode = m;
+            <label class="radio">
+                <input type="radio" name="mode" checked="@(Mode == mode)" @onchange="() => SetMode(mode)" /> @mode
+            </label>
+        }
+    </div>
+</section>
+
+<section class="card totals">
+    <div><span class="muted">Total Clones</span><strong>@_totals.TotalClones.ToString("N0")</strong></div>
+    <div><span class="muted">Unique Cloners</span><strong>@_totals.TotalUniqueCloners.ToString("N0")</strong></div>
+    <div><span class="muted">Total Views</span><strong>@_totals.TotalViews.ToString("N0")</strong></div>
+    <div><span class="muted">Unique Viewers</span><strong>@_totals.TotalUniqueViewers.ToString("N0")</strong></div>
+</section>
+
+@if (Mode == DisplayMode.Table)
+{
+    <section class="card">
+        <table class="data">
+            <thead>
+                <tr><th>Date</th><th>Clones</th><th>Unique Cloners</th><th>Views</th><th>Unique Viewers</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _rows)
+                {
+                    <tr>
+                        <td>@row.Date.ToString("yyyy-MM-dd")</td>
+                        <td>@row.Clones</td>
+                        <td>@row.UniqueCloners</td>
+                        <td>@row.Views</td>
+                        <td>@row.UniqueViewers</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+else
+{
+    <section class="card">
+        <div class="chart-head">
+            <strong>Dashboard — Selected Date Range</strong>
+            <div class="muted">Range: @FromDate.ToString("yyyy-MM-dd") to @ToDate.ToString("yyyy-MM-dd") (@RangeDays days)</div>
+            <div class="muted">@Summary</div>
+            <div class="muted">@TopDay</div>
+        </div>
+        <div class="charts">
+            @if (Mode == DisplayMode.Clones)
+            {
+                <TrafficChart Title="Clones" SeriesName="Clones" Color="#2DA44E" Values="@_ordered.Select(r => r.Clones).ToList()" Dates="@_dates" RangeDays="@RangeDays" />
+                <TrafficChart Title="Unique Cloners" SeriesName="Unique Cloners" Color="#1A7F37" Values="@_ordered.Select(r => r.UniqueCloners).ToList()" Dates="@_dates" RangeDays="@RangeDays" />
+            }
+            else
+            {
+                <TrafficChart Title="Total Views" SeriesName="Total Views" Color="#1F6FEB" Values="@_ordered.Select(r => r.Views).ToList()" Dates="@_dates" RangeDays="@RangeDays" />
+                <TrafficChart Title="Unique Visitors" SeriesName="Unique Visitors" Color="#6366F1" Values="@_ordered.Select(r => r.UniqueViewers).ToList()" Dates="@_dates" RangeDays="@RangeDays" />
+            }
+        </div>
+    </section>
+}
+
+<p class="muted small">Data is collected from the GitHub traffic API by the site admin. @(Coordinator.LastSyncUtc is { } t ? $"Last sync: {t.ToLocalTime():yyyy-MM-dd HH:mm}." : "")</p>
+
+@code {
+    private const int DefaultRangeDays = 14;
+
+    private enum DisplayMode { Clones, Views, Table }
+
+    private List<RepositoryListItem> _repos = [];
+    private IReadOnlyList<DailyTrafficRow> _rows = [];
+    private List<DailyTrafficRow> _ordered = [];
+    private List<DateTime> _dates = [];
+    private TrafficTotals _totals = new(0, 0, 0, 0);
+
+    private long SelectedRepoId { get; set; }
+    private DateTime FromDate { get; set; } = DateTime.Today.AddDays(-(DefaultRangeDays - 1));
+    private DateTime ToDate { get; set; } = DateTime.Today;
+    private DisplayMode Mode { get; set; } = DisplayMode.Clones;
+    private int RangeDays => (ToDate.Date - FromDate.Date).Days + 1;
+
+    private string Summary
+    {
+        get
+        {
+            if (_ordered.Count == 0) return "Summary: no traffic data in selected range.";
+            var days = _ordered.Count;
+            return Mode == DisplayMode.Clones
+                ? $"Summary: {days} day(s) • Avg Clones/Day {_totals.TotalClones / (double)days:N1} • Avg Unique Cloners/Day {_totals.TotalUniqueCloners / (double)days:N1}"
+                : $"Summary: {days} day(s) • Avg Views/Day {_totals.TotalViews / (double)days:N1} • Avg Unique Visitors/Day {_totals.TotalUniqueViewers / (double)days:N1}";
+        }
+    }
+
+    private string TopDay
+    {
+        get
+        {
+            if (_ordered.Count == 0) return "Top day: -";
+            if (Mode == DisplayMode.Clones)
+            {
+                var top = _ordered.OrderByDescending(r => r.Clones).First();
+                return $"Top day: {top.Date:yyyy-MM-dd} • Clones {top.Clones:N0} • Unique cloners {top.UniqueCloners:N0}";
+            }
+            var topV = _ordered.OrderByDescending(r => r.Views).First();
+            return $"Top day: {topV.Date:yyyy-MM-dd} • Views {topV.Views:N0} • Unique visitors {topV.UniqueViewers:N0}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Coordinator.DataChanged += OnDataChanged;
+        await RefreshRepositoriesAsync();
+        await LoadDataAsync();
+    }
+
+    private async Task RefreshRepositoriesAsync()
+    {
+        var repos = await Service.GetRepositoriesAsync();
+        _repos = repos.Select(r => new RepositoryListItem(r.Id, r.Name)).ToList();
+        if (_repos.All(r => r.Id != SelectedRepoId))
+        {
+            SelectedRepoId = _repos.FirstOrDefault()?.Id ?? 0;
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        if (SelectedRepoId == 0)
+        {
+            _rows = [];
+            _ordered = [];
+            _dates = [];
+            _totals = new TrafficTotals(0, 0, 0, 0);
+            return;
+        }
+
+        _rows = await Service.GetDailyRowsAsync(SelectedRepoId, FromDate, ToDate);
+        _totals = await Service.GetTotalsAsync(SelectedRepoId, FromDate, ToDate);
+        _ordered = _rows.OrderBy(r => r.Date).ToList();
+        _dates = _ordered.Select(r => r.Date).ToList();
+    }
+
+    private Task OnFromChangedAsync()
+    {
+        if (FromDate > ToDate) ToDate = FromDate;
+        return LoadDataAsync();
+    }
+
+    private Task OnToChangedAsync()
+    {
+        if (ToDate < FromDate) FromDate = ToDate;
+        return LoadDataAsync();
+    }
+
+    private Task ApplyPresetAsync(int days)
+    {
+        ToDate = DateTime.Today;
+        FromDate = ToDate.AddDays(-(days - 1));
+        return LoadDataAsync();
+    }
+
+    private void SetMode(DisplayMode mode) => Mode = mode;
+
+    private void OnDataChanged() => _ = InvokeAsync(async () =>
+    {
+        await RefreshRepositoriesAsync();
+        await LoadDataAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Coordinator.DataChanged -= OnDataChanged;
+}

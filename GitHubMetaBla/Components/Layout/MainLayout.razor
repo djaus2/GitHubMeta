@@ -1,0 +1,33 @@
+@inherits LayoutComponentBase
+
+<header class="topbar">
+    <a class="brand" href="">GitHub Traffic</a>
+    <nav>
+        <NavLink href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+        <NavLink href="admin">Admin</NavLink>
+    </nav>
+    <div class="auth">
+        <AuthorizeView>
+            <Authorized>
+                <span class="muted">@context.User.Identity?.Name</span>
+                <form method="post" action="logout">
+                    <AntiforgeryToken />
+                    <button type="submit" class="btn btn-link">Log out</button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <a href="login">Sign in with GitHub</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </div>
+</header>
+
+<main class="content">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
