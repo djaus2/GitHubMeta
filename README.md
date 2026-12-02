@@ -13,6 +13,19 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
    - 4.2 With the WPF you can add and remove repositories including associated data.
 5. ***Nb:*** Both apps share the same startup json file `startup_repos.json`. The generated database `github-traffics.db` is now stored under `GitHubMetaLib\`.
 
+## Latest
+
+Debug version uses local code for the Lib whereas the Release version uses the Nuget package *(both apps)*.
+```cs
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' != 'Release'">
+    <PackageReference Include="GitHubMetaLib" />
+  </ItemGroup>
+```
+
 ## Refactoring architecture
 
 - Shared cross-app functionality is extracted to `GitHubMetaLib`.
