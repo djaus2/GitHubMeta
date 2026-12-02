@@ -21,7 +21,7 @@ Debug version uses local code for the Lib whereas the Release version uses the N
     <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(Configuration)' != 'Release'">
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
     <PackageReference Include="GitHubMetaLib" />
   </ItemGroup>
 ```

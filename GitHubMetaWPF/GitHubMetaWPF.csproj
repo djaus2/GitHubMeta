@@ -13,7 +13,7 @@
     <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(Configuration)' != 'Release'">
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
     <PackageReference Include="GitHubMetaLib" />
   </ItemGroup>
 
