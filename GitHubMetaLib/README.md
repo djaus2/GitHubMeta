@@ -6,7 +6,7 @@ Shared library for GitHubMeta host applications.
 
 ## Purpose
 
-`GitHubMetaLib` centralizes reusable functionality used by `GitHubMetaConsole`, `GitHubMetaWPF`, `GitHubMetaBla` (Blazor) and any future apps in this solution.
+`GitHubMetaLib` centralizes reusable functionality used by `GitHubMetaConsole`, `GitHubMetaWPF`, `GitHubMetaBla` *(Blazor)* and any future apps in this solution.
 
 ## Features
 
