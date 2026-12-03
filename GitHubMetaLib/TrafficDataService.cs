@@ -32,19 +32,7 @@ public sealed class TrafficDataService
             return new TokenResolutionResult(argToken, "CommandLine");
         }
 
-        var envToken = Environment.GetEnvironmentVariable(environmentVariableName)?.Trim();
-        if (!string.IsNullOrWhiteSpace(envToken))
-        {
-            return new TokenResolutionResult(envToken, "Environment");
-        }
-
-        var secureStoreToken = LoadTokenIfSupported()?.Trim();
-        if (!string.IsNullOrWhiteSpace(secureStoreToken))
-        {
-            return new TokenResolutionResult(secureStoreToken, "SecureStore");
-        }
-
-        return new TokenResolutionResult(null, "None");
+        return ResolveEnvironmentOrStoreToken(environmentVariableName);
     }
 
     private static string? GetTokenArgument(IReadOnlyList<string> args)
@@ -67,20 +55,16 @@ public sealed class TrafficDataService
         return null;
     }
 
-    public static TokenResolutionResult ResolveToken(string appSettingsPath, string environmentVariableName = "GITHUB_TOKEN")
+    /// <summary>
+    /// Token order for desktop/server hosts: environment variable, then the encrypted <see cref="SecureTokenStore"/> (Windows).
+    /// Nothing is persisted; hosts save explicitly with <see cref="SecureTokenStore.SaveToken"/>.
+    /// </summary>
+    public static TokenResolutionResult ResolveEnvironmentOrStoreToken(string environmentVariableName = "GITHUB_TOKEN")
     {
         var envToken = Environment.GetEnvironmentVariable(environmentVariableName)?.Trim();
         if (!string.IsNullOrWhiteSpace(envToken))
         {
-            SaveTokenIfSupported(envToken);
             return new TokenResolutionResult(envToken, "Environment");
-        }
-
-        var appSettingsToken = AppSettingsLoader.LoadGitHubToken(appSettingsPath)?.Trim();
-        if (!string.IsNullOrWhiteSpace(appSettingsToken))
-        {
-            SaveTokenIfSupported(appSettingsToken);
-            return new TokenResolutionResult(appSettingsToken, "AppSettings");
         }
 
         var secureStoreToken = LoadTokenIfSupported()?.Trim();
@@ -186,8 +170,6 @@ public sealed class TrafficDataService
                 SyncResult: null);
         }
 
-        SaveTokenIfSupported(normalizedToken);
-
         var repositories = await GetRepositoryConfigsAsync();
         if (repositories.Count == 0)
         {
@@ -220,14 +202,6 @@ public sealed class TrafficDataService
             NoRepositoriesConfigured: false,
             UsedTodayOnly: hasTodayForAllRepos,
             SyncResult: syncResult);
-    }
-
-    private static void SaveTokenIfSupported(string token)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            SecureTokenStore.SaveToken(token);
-        }
     }
 
     private static string? LoadTokenIfSupported()
@@ -511,6 +485,22 @@ public sealed class TrafficDataService
         await pragma.ExecuteNonQueryAsync();
 
         return db;
+    }
+
+    /// <summary>Returns the GitHub login that owns <paramref name="token"/>, or null if no token. Throws <see cref="HttpRequestException"/> on API errors (e.g. 401).</summary>
+    public static async Task<string?> GetAuthenticatedUserLoginAsync(string token, CancellationToken cancellationToken = default)
+    {
+        var normalized = token?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+
+        using var client = CreateGitHubClient(normalized);
+        using var response = await client.GetAsync("user", cancellationToken);
+        response.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return doc.RootElement.TryGetProperty("login", out var login) ? login.GetString() : null;
     }
 
     private static HttpClient CreateGitHubClient(string token)

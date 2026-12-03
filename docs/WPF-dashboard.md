@@ -2,6 +2,20 @@
 
 This document describes recent dashboard behavior in `GitHubMetaWPF`.
 
+## GitHub token and user
+
+The Configuration panel has two rows:
+
+- **GitHub token** `[Load] [Save] [Delete]`
+  - On start the box is filled from `GITHUB_TOKEN` (never stored), else the encrypted store (`%LocalAppData%/GitHubMetaLib/token.dat`).
+  - **Load** fills the box from the encrypted store only (ignores `GITHUB_TOKEN`), if a token is saved.
+  - **Save** stores the box value encrypted (DPAPI, current Windows user). This is the only way WPF saves a PAT; syncing never does.
+  - **Delete** (after confirmation) removes the saved token and clears the box.
+- **GitHub user** `[Save] [Delete]`
+  - Editable; filled on start from the encrypted `user.dat`, else from the PAT owner (not saved until **Save**).
+  - Beside it: **Matches PAT** (green), **PAT belongs to ...** (orange), or a grey note for no/invalid token.
+  - The PAT owner is looked up via GitHub `GET /user` when the token changes.
+
 ## Display modes
 
 The dashboard supports three modes:

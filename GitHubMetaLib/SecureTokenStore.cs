@@ -13,6 +13,11 @@ public static class SecureTokenStore
         "GitHubMetaLib",
         "token.dat");
 
+    private static readonly string UserFilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "GitHubMetaLib",
+        "user.dat");
+
     private static readonly string LegacyWpfTokenFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "GitHubMetaWPF",
@@ -40,6 +45,57 @@ public static class SecureTokenStore
         var raw = Encoding.UTF8.GetBytes(normalized);
         var encrypted = ProtectedData.Protect(raw, null, DataProtectionScope.CurrentUser);
         File.WriteAllBytes(TokenFilePath, encrypted);
+    }
+
+    /// <summary>Deletes the saved token, including legacy copies that <see cref="LoadToken"/> would otherwise migrate back.</summary>
+    public static void DeleteToken()
+    {
+        foreach (var path in new[] { TokenFilePath, LegacyWpfTokenFilePath, LegacyConsoleSettingsFilePath })
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    public static void SaveUser(string user)
+    {
+        var normalized = user?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(UserFilePath)!);
+        var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(normalized), null, DataProtectionScope.CurrentUser);
+        File.WriteAllBytes(UserFilePath, encrypted);
+    }
+
+    public static string? LoadUser()
+    {
+        if (!File.Exists(UserFilePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var raw = ProtectedData.Unprotect(File.ReadAllBytes(UserFilePath), null, DataProtectionScope.CurrentUser);
+            return Encoding.UTF8.GetString(raw);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static void DeleteUser()
+    {
+        if (File.Exists(UserFilePath))
+        {
+            File.Delete(UserFilePath);
+        }
     }
 
     public static string? LoadToken()

@@ -24,12 +24,15 @@ Shared library for GitHubMeta host applications.
 
 ## Token handling
 
-Host apps supply the token initially (for example, via `GITHUB_TOKEN` or appsettings).
+Host apps resolve the token with `TrafficDataService.ResolveEnvironmentOrStoreToken()` (`GITHUB_TOKEN`, then the encrypted store) and save it only on explicit user action (`SecureTokenStore.SaveToken` / `DeleteToken`). Sync methods never persist the token.
 
 `GitHubMetaLib` can persist and load the PAT securely using Windows DPAPI:
 
 - Encrypted store path: `%LocalAppData%/GitHubMetaLib/token.dat`
 - Scope: `DataProtectionScope.CurrentUser`
+- `SecureTokenStore.DeleteToken()` also removes legacy copies so they are not migrated back.
+- The GitHub username can be stored the same way: `SaveUser` / `LoadUser` / `DeleteUser` (`%LocalAppData%/GitHubMetaLib/user.dat`).
+- `TrafficDataService.GetAuthenticatedUserLoginAsync(token)` returns the GitHub login that owns a PAT (`GET /user`).
 
 ## Quick example
 

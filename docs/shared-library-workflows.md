@@ -49,16 +49,20 @@ Result models:
 
 ## 3) Token resolution strategy
 
-**API:** `ResolveToken(string appSettingsPath, string environmentVariableName = "GITHUB_TOKEN")`
+**API:** `ResolveEnvironmentOrStoreToken(string environmentVariableName = "GITHUB_TOKEN")`
+(`ResolveCommandLineToken(args)` checks `--token`/`-t` first, then the same order.)
 
 Resolution order:
 1. Environment variable (`GITHUB_TOKEN` by default)
-2. Host app `appsettings.json` (`GitHub:Token`)
-3. Secure token store (`SecureTokenStore`)
+2. Secure token store (`SecureTokenStore`)
 
 Behavior:
 - Returns `TokenResolutionResult` (`Token`, `Source`, `HasToken`)
-- Persists resolved environment/appsettings token into secure store
+- Never persists the token; hosts call `SecureTokenStore.SaveToken` / `DeleteToken` on explicit user action
+
+Related:
+- `SecureTokenStore.SaveUser` / `LoadUser` / `DeleteUser`: encrypted GitHub username (`user.dat`)
+- `GetAuthenticatedUserLoginAsync(string token)`: GitHub login that owns the PAT
 
 ## 4) Startup recent-data refresh policy
 
@@ -106,11 +110,10 @@ This forces a fresh load for that repository because it is re-added and then sca
 **Why it happened**
 - `GitHubMetaLib` targets `net10.0` (cross-platform).
 - `SecureTokenStore` uses Windows DPAPI and is marked Windows-only.
-- New shared workflows (`ResolveToken`, `EnsureRecentDataUpToDateAsync`) called token-store methods from cross-platform entry points.
+- New shared workflows (`ResolveEnvironmentOrStoreToken`, `EnsureRecentDataUpToDateAsync`) called token-store methods from cross-platform entry points.
 
 **Fix applied**
 - Added OS guards in `TrafficDataService`:
-  - `SaveTokenIfSupported(...)`
   - `LoadTokenIfSupported()`
 - These wrappers call secure-store APIs only when `OperatingSystem.IsWindows()` is true.
 

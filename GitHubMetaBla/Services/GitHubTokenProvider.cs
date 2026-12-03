@@ -4,9 +4,9 @@ namespace GitHubMetaBla.Services;
 
 /// <summary>
 /// Optional server-side PAT used only for the unattended startup refresh.
-/// Order: GitHub:Token config (GitHubMetaLib user-secrets / env GitHub__Token) → GitHubMetaLib resolution (GITHUB_TOKEN, DPAPI store on Windows).
+/// Order: GitHub:Token config (GitHubMetaLib user-secrets / env GitHub__Token) → GITHUB_TOKEN → encrypted DPAPI store (Windows). Nothing is saved.
 /// </summary>
-public sealed class GitHubTokenProvider(IConfiguration configuration, IWebHostEnvironment environment)
+public sealed class GitHubTokenProvider(IConfiguration configuration)
 {
     public TokenResolutionResult Resolve()
     {
@@ -16,7 +16,6 @@ public sealed class GitHubTokenProvider(IConfiguration configuration, IWebHostEn
             return new TokenResolutionResult(configToken, "Configuration");
         }
 
-        var appSettingsPath = Path.Combine(environment.ContentRootPath, "appsettings.json");
-        return TrafficDataService.ResolveToken(appSettingsPath);
+        return TrafficDataService.ResolveEnvironmentOrStoreToken();
     }
 }

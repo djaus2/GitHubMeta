@@ -10,7 +10,7 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
 4. Provide a GitHub token with access to repository traffic data.
    - 4.0 *See below for GitHub PAT access.*
       - 4.1 Console app checks, in order: `--token <pat>` command-line argument, `GITHUB_TOKEN` environment variable, then the lib's encrypted DPAPI store (shared with WPF; save once with `GitHubMetaConsole --save-token`, which prompts with hidden input). A command-line or environment PAT is used for that run only and is never stored. No GitHub sign-in/MFA is involved.
-      - 4.1a WPF app: set `GitHub:Token` in `GitHubMetaWPF/appsettings.json` or set `GITHUB_TOKEN` environment variable.
+      - 4.1a WPF app checks `GITHUB_TOKEN` (used, never stored), then the lib's encrypted store. Type a PAT into the token box and click **Save** to store it encrypted; **Load** fills the box from the encrypted store (ignoring `GITHUB_TOKEN`) if a PAT is saved; **Delete** removes the saved PAT and clears the box. Syncing never saves the PAT. The **GitHub user** box has its own **Save**/**Delete** (also stored encrypted) and shows whether the PAT belongs to that user.
    - 4.2 With the WPF you can add and remove repositories including associated data.
 5. ***Nb:*** Both apps share the same startup json file `startup_repos.json`. The generated database `github-traffics.db` is now stored under `GitHubMetaLib\`.
 
@@ -40,10 +40,9 @@ Debug version uses local code for the Lib whereas the Release version uses the N
   - Shared models and configuration loaders
   - Common environment/path helpers
 - Token handling:
-  - Host apps provide PAT initially via `GITHUB_TOKEN` or host `appsettings.json` (`GitHub:Token`)
-  - `GitHubMetaLib` persists PAT securely via `SecureTokenStore` using DPAPI encryption (`CurrentUser`)
-  - Blank/whitespace `GitHub:Token` values are treated as missing so encrypted store fallback works
-- `GitHubMetaWPF` owns PAT configuration through its own `appsettings.json`. `GitHubMetaConsole` uses `--token`, `GITHUB_TOKEN` (neither persisted), or the encrypted store, which it only writes via `--save-token`.
+  - Host apps resolve the PAT from `GITHUB_TOKEN` (never persisted), then `SecureTokenStore` (DPAPI, `CurrentUser`)
+  - The PAT is only saved by an explicit user action: WPF **Save** button or `GitHubMetaConsole --save-token`
+- `GitHubMetaWPF` uses `GITHUB_TOKEN` or the encrypted store, with **Save**/**Delete** buttons. `GitHubMetaConsole` uses `--token`, `GITHUB_TOKEN` (neither persisted), or the encrypted store.
 - The shared library reads host-provided tokens and manages encrypted token storage.
 
 ## GitHub PAT access

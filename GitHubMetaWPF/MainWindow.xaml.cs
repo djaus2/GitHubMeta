@@ -101,8 +101,8 @@ public partial class MainWindow : Window
 
         DbPathTextBox.Text = _service.DatabasePath;
         ReposPathTextBox.Text = _reposPath;
-        var appSettingsPath = Path.Combine(_repoRoot, "GitHubMetaWPF", "appsettings.json");
-        TokenPasswordBox.Password = TrafficDataService.ResolveToken(appSettingsPath).Token ?? string.Empty;
+        TokenPasswordBox.Password = TrafficDataService.ResolveEnvironmentOrStoreToken().Token ?? string.Empty;
+        GitHubUserTextBox.Text = SecureTokenStore.LoadUser() ?? string.Empty;
 
         var today = DateTime.Today;
         ToDatePicker.SelectedDate = today;
@@ -114,6 +114,7 @@ public partial class MainWindow : Window
 
     private async Task MainWindow_Loaded()
     {
+        _ = RefreshGitHubUserAsync();
         await RunBusyOperationAsync(async () =>
         {
             var initResult = await _service.InitializeAsync(_reposPath);
@@ -1128,6 +1129,12 @@ public partial class MainWindow : Window
         FromDatePicker.IsEnabled = false;
         ToDatePicker.IsEnabled = false;
         TokenPasswordBox.IsEnabled = false;
+        LoadTokenButton.IsEnabled = false;
+        SaveTokenButton.IsEnabled = false;
+        DeleteTokenButton.IsEnabled = false;
+        GitHubUserTextBox.IsEnabled = false;
+        SaveUserButton.IsEnabled = false;
+        DeleteUserButton.IsEnabled = false;
 
         try
         {
@@ -1162,8 +1169,159 @@ public partial class MainWindow : Window
             FromDatePicker.IsEnabled = true;
             ToDatePicker.IsEnabled = true;
             TokenPasswordBox.IsEnabled = true;
+            LoadTokenButton.IsEnabled = true;
+            SaveTokenButton.IsEnabled = true;
+            DeleteTokenButton.IsEnabled = true;
+            GitHubUserTextBox.IsEnabled = true;
+            SaveUserButton.IsEnabled = true;
+            DeleteUserButton.IsEnabled = true;
             _isBusy = false;
         }
+    }
+
+    private string? _lookedUpToken;
+    private string? _patOwner;
+    private string _patOwnerProblem = string.Empty;
+
+    private void TokenPasswordBox_LostFocus(object sender, RoutedEventArgs e) => _ = RefreshGitHubUserAsync();
+
+    private void GitHubUserTextBox_LostFocus(object sender, RoutedEventArgs e) => ShowPatOwnerMatch();
+
+    private async Task RefreshGitHubUserAsync()
+    {
+        var token = TokenPasswordBox.Password.Trim();
+        if (token == _lookedUpToken)
+        {
+            return;
+        }
+
+        _lookedUpToken = token;
+        _patOwner = null;
+        _patOwnerProblem = token.Length == 0 ? "(no token)" : "Checking PAT...";
+        ShowPatOwnerMatch();
+        if (token.Length == 0)
+        {
+            return;
+        }
+
+        string? owner = null;
+        string problem;
+        try
+        {
+            owner = await TrafficDataService.GetAuthenticatedUserLoginAsync(token);
+            problem = owner is null ? "(PAT owner unknown)" : string.Empty;
+        }
+        catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            problem = "(invalid token)";
+        }
+        catch (Exception)
+        {
+            problem = "(PAT lookup failed)";
+        }
+
+        if (token != _lookedUpToken)
+        {
+            return;
+        }
+
+        _patOwner = owner;
+        _patOwnerProblem = problem;
+        if (owner is not null && string.IsNullOrWhiteSpace(GitHubUserTextBox.Text))
+        {
+            GitHubUserTextBox.Text = owner;
+        }
+
+        ShowPatOwnerMatch();
+    }
+
+    private void ShowPatOwnerMatch()
+    {
+        if (_patOwner is null)
+        {
+            PatOwnerTextBlock.Text = _patOwnerProblem;
+            PatOwnerTextBlock.Foreground = Brushes.Gray;
+        }
+        else if (string.Equals(GitHubUserTextBox.Text.Trim(), _patOwner, StringComparison.OrdinalIgnoreCase))
+        {
+            PatOwnerTextBlock.Text = "Matches PAT";
+            PatOwnerTextBlock.Foreground = Brushes.Green;
+        }
+        else
+        {
+            PatOwnerTextBlock.Text = $"PAT belongs to {_patOwner}";
+            PatOwnerTextBlock.Foreground = Brushes.OrangeRed;
+        }
+    }
+
+    private void SaveUserButton_Click(object sender, RoutedEventArgs e)
+    {
+        var user = GitHubUserTextBox.Text.Trim();
+        if (user.Length == 0)
+        {
+            StatusTextBlock.Text = "Enter a GitHub user to save.";
+            return;
+        }
+
+        SecureTokenStore.SaveUser(user);
+        StatusTextBlock.Text = "GitHub user saved to the encrypted store.";
+        ShowPatOwnerMatch();
+    }
+
+    private void DeleteUserButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Delete the saved GitHub user?", "Delete user", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        SecureTokenStore.DeleteUser();
+        GitHubUserTextBox.Clear();
+        StatusTextBlock.Text = "Saved GitHub user deleted.";
+        ShowPatOwnerMatch();
+    }
+
+    private void LoadTokenButton_Click(object sender, RoutedEventArgs e)
+    {
+        var token = SecureTokenStore.LoadToken()?.Trim();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            StatusTextBlock.Text = "No saved token in the encrypted store.";
+            return;
+        }
+
+        TokenPasswordBox.Password = token;
+        StatusTextBlock.Text = "Token loaded from the encrypted store.";
+        _ = RefreshGitHubUserAsync();
+    }
+
+    private void SaveTokenButton_Click(object sender, RoutedEventArgs e)
+    {
+        var token = TokenPasswordBox.Password.Trim();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            StatusTextBlock.Text = "Enter a token to save.";
+            return;
+        }
+
+        SecureTokenStore.SaveToken(token);
+        StatusTextBlock.Text = "Token saved to the encrypted store.";
+        _ = RefreshGitHubUserAsync();
+    }
+
+    private void DeleteTokenButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Delete the saved GitHub token?", "Delete token", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        SecureTokenStore.DeleteToken();
+        TokenPasswordBox.Clear();
+        _ = RefreshGitHubUserAsync();
+        StatusTextBlock.Text = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GITHUB_TOKEN"))
+            ? "Saved token deleted."
+            : "Saved token deleted. GITHUB_TOKEN is still set and will be used next start.";
     }
 
     private async void RemoveRepositoryMenuItem_Click(object sender, RoutedEventArgs e)
