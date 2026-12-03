@@ -20,6 +20,53 @@ public sealed class TrafficDataService
         _dbPath = dbPath;
     }
 
+    /// <summary>
+    /// Token order for command-line hosts: <c>--token</c>/<c>-t</c> argument, then environment variable,
+    /// then the encrypted <see cref="SecureTokenStore"/> (Windows). Argument/environment tokens are never persisted.
+    /// </summary>
+    public static TokenResolutionResult ResolveCommandLineToken(IReadOnlyList<string> args, string environmentVariableName = "GITHUB_TOKEN")
+    {
+        var argToken = GetTokenArgument(args);
+        if (!string.IsNullOrWhiteSpace(argToken))
+        {
+            return new TokenResolutionResult(argToken, "CommandLine");
+        }
+
+        var envToken = Environment.GetEnvironmentVariable(environmentVariableName)?.Trim();
+        if (!string.IsNullOrWhiteSpace(envToken))
+        {
+            return new TokenResolutionResult(envToken, "Environment");
+        }
+
+        var secureStoreToken = LoadTokenIfSupported()?.Trim();
+        if (!string.IsNullOrWhiteSpace(secureStoreToken))
+        {
+            return new TokenResolutionResult(secureStoreToken, "SecureStore");
+        }
+
+        return new TokenResolutionResult(null, "None");
+    }
+
+    private static string? GetTokenArgument(IReadOnlyList<string> args)
+    {
+        for (var i = 0; i < args.Count; i++)
+        {
+            var arg = args[i];
+            if (arg.StartsWith("--token=", StringComparison.OrdinalIgnoreCase))
+            {
+                return arg["--token=".Length..].Trim();
+            }
+
+            if ((string.Equals(arg, "--token", StringComparison.OrdinalIgnoreCase) || arg == "-t")
+                && i + 1 < args.Count)
+            {
+                return args[i + 1].Trim();
+            }
+        }
+
+        return null;
+    }
+
     public static TokenResolutionResult ResolveToken(string appSettingsPath, string environmentVariableName = "GITHUB_TOKEN")
     {
         var envToken = Environment.GetEnvironmentVariable(environmentVariableName)?.Trim();

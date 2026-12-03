@@ -1,10 +1,7 @@
 {
-    "profiles":  {
-                     "GitHubMetaConsole":  {
-                                               "commandName":  "Project",
-                                               "environmentVariables":  {
-                                                                            "GITHUB_TOKEN":  ""
-                                                                        }
-                                           }
-                 }
+  "profiles": {
+    "GitHubMetaConsole": {
+      "commandName": "Project"
+    }
+  }
 }
