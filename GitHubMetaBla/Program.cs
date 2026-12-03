@@ -20,7 +20,6 @@ builder.Services.AddCascadingAuthenticationState();
 var paths = GitHubMetaPaths.Resolve(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(paths);
 builder.Services.AddSingleton(new TrafficDataService(paths.DatabasePath));
-builder.Services.AddSingleton<GitHubTokenProvider>();
 builder.Services.AddSingleton<TrafficSyncCoordinator>();
 builder.Services.AddHostedService<StartupRefreshService>();
 

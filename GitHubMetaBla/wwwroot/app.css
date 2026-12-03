@@ -63,7 +63,7 @@ body {
 .topbar a { color: #fff; text-decoration: none; }
 .topbar .brand { font-weight: 600; font-size: 1.1rem; }
 .topbar nav { display: flex; gap: 1rem; }
-.topbar nav a.active { text-decoration: underline; }
+.topbar nav a.active, .topbar .auth a.active { text-decoration: underline; }
 .topbar .auth { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
 .topbar .auth form { margin: 0; }
 .topbar .muted, .topbar .btn-link { color: #d0d7de; }

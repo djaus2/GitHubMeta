@@ -29,11 +29,12 @@ When hosted, use the environment variables `GitHub__ClientId` and `GitHub__Clien
 
 - `GitHub:AllowedUsers` optional comma-separated GitHub logins allowed to sign in. Empty allows any GitHub account with two-factor authentication.
 - `GitHub:Scopes` OAuth scopes (default `read:user repo`; traffic data needs push access, `read:user` is needed to check two-factor authentication).
-- `GitHub:Token` optional PAT for the unattended startup refresh of the last three days; otherwise the PAT saved by the WPF/console apps or `GITHUB_TOKEN` is used if present.
 - `GitHubMeta:DatabasePath` (default: shared `GitHubMetaLib/github-traffics.db` when run from the repo, else `App_Data/github-traffics.db`).
 - `GitHubMeta:StartupReposPath` (default: `startup_repos.json` at the repo root).
 
 The OAuth token is kept in server memory only; after a server restart, users sign in again.
+
+The app never uses a PAT (no `GITHUB_TOKEN`, no `token.dat`). Public visitors only see data already in the database, which a signed-in (MFA) user put there with **Sync**. See [PATs and tokens](../docs/PAT-and-tokens.md).
 
 ## Run
 

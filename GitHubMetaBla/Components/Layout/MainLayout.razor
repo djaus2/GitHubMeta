@@ -4,12 +4,11 @@
     <a class="brand" href="">GitHub Traffic</a>
     <nav>
         <NavLink href="" Match="NavLinkMatch.All">Dashboard</NavLink>
-        <NavLink href="admin">Admin</NavLink>
     </nav>
     <div class="auth">
         <AuthorizeView>
             <Authorized>
-                <span class="muted">@context.User.Identity?.Name</span>
+                <NavLink href="admin" title="Manage repositories">@context.User.Identity?.Name</NavLink>
                 <form method="post" action="logout">
                     <AntiforgeryToken />
                     <button type="submit" class="btn btn-link">Log out</button>

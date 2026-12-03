@@ -22,19 +22,6 @@ public sealed class TrafficSyncCoordinator(TrafficDataService service, ILogger<T
     public Task<SyncBatchResult?> SyncAsync(IReadOnlyList<RepoConfig> repositories, string? token) =>
         RunAsync(token, t => service.SyncRepositoriesAsync(repositories, t, onSyncingRepository: r => SetStatus($"Syncing {r}...")));
 
-    public async Task<SyncBatchResult?> RefreshRecentAsync(string? token)
-    {
-        RecentDataRefreshResult? result = null;
-        await RunAsync(token, async t =>
-        {
-            result = await service.EnsureRecentDataUpToDateAsync(t, (r, todayOnly) =>
-                SetStatus(todayOnly ? $"Refreshing today for {r}..." : $"Reloading all data for {r}..."));
-            return result.SyncResult ?? new SyncBatchResult(0, 0, []);
-        });
-
-        return result?.SyncResult;
-    }
-
     public async Task AddRepositoryAsync(string owner, string name)
     {
         await service.AddOrGetRepositoryAsync(owner, name);

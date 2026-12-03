@@ -3,13 +3,11 @@ using GitHubMetaLib;
 namespace GitHubMetaBla.Services;
 
 /// <summary>
-/// Creates/seeds the database on startup and, when a token is already configured, runs the incremental refresh.
+/// Creates/seeds the database on startup. No GitHub calls: new data only comes from a signed-in user's sync.
 /// </summary>
 public sealed class StartupRefreshService(
     TrafficDataService service,
     GitHubMetaPaths paths,
-    GitHubTokenProvider tokenProvider,
-    TrafficSyncCoordinator coordinator,
     ILogger<StartupRefreshService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -18,12 +16,6 @@ public sealed class StartupRefreshService(
         {
             var init = await service.InitializeAsync(paths.StartupReposPath);
             logger.LogInformation("Database {Db}: {Count} repositories", paths.DatabasePath, init.FinalRepositoryCount);
-
-            var token = tokenProvider.Resolve();
-            if (token.HasToken && init.FinalRepositoryCount > 0)
-            {
-                await coordinator.RefreshRecentAsync(token.Token);
-            }
         }
         catch (Exception ex)
         {
