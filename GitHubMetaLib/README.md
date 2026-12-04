@@ -22,6 +22,10 @@ Shared library for GitHubMeta host applications.
 
 - The SQLite database file is stored in the library project folder: `GitHubMetaLib\\github-traffics.db`.
 
+## Repository owners
+
+Since 1.9.1, owner logins are stored once in a `GitHubRepOwner` table (`Id`, case-insensitive unique `Login`). `Repository.Owner` and `SyncRun.Owner` reference `GitHubRepOwner.Id`. The public API is unchanged: methods still take and return the owner as a login string (`RepoConfig.Owner`). `EnsureSchemaAsync` upgrades older databases (text `Repository.[User]`) once, after writing a `github-traffics.db.pre-owner.<timestamp>.bak` backup. Versions 1.9.0 and earlier cannot read an upgraded database. Details: [docs/Owner-and-GitHubRepOwner.md](https://github.com/djaus2/GitHubMeta/blob/main/docs/Owner-and-GitHubRepOwner.md)
+
 ## Token handling
 
 Host apps resolve the token with `TrafficDataService.ResolveEnvironmentOrStoreToken()` (`GITHUB_TOKEN`, then the encrypted store) and save it only on explicit user action (`SecureTokenStore.SaveToken` / `DeleteToken`). Sync methods never persist the token.

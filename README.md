@@ -18,6 +18,8 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
 
 ## Latest
 
+**Repository owners (GitHubMetaLib 1.9.1):** the database has a new `GitHubRepOwner` table (one row per GitHub login, currently `djaus2`). `Repository.Owner` and `SyncRun.Owner` now reference it instead of storing the login as text. Existing databases are upgraded automatically, with a backup made first, and the apps look and behave the same. Details: [docs/Owner-and-GitHubRepOwner.md](docs/Owner-and-GitHubRepOwner.md)
+
 Debug version uses local code for the Lib whereas the Release version uses the Nuget package *(both apps)*.
 
 ```cs
@@ -87,7 +89,7 @@ Data is stored in `github-traffics.db` using entities:
 - CloneDay (references day index and stores clones + views metrics)
 - SyncRun (one row per repository sync; `Owner` references GitHubRepOwner)
 
-Older databases (with a text `User` column on Repository) are upgraded automatically the first time an app opens them; a backup `github-traffics.db.pre-owner.<timestamp>.bak` is written alongside first. Older app builds (e.g. Release builds using NuGet GitHubMetaLib 1.2.0) cannot read an upgraded database.
+Older databases (with a text `User` column on Repository) are upgraded automatically the first time an app opens them; a backup `github-traffics.db.pre-owner.<timestamp>.bak` is written alongside first. Older app builds (anything using GitHubMetaLib 1.9.0 or earlier) cannot read an upgraded database. See [docs/Owner-and-GitHubRepOwner.md](docs/Owner-and-GitHubRepOwner.md).
 
 > Note: There is a sample database `github-traffics_sample.db`.  
 When you first run the app it will create `GitHubMetaLib\github-traffics.db` and populate it with the repositories in `startup_repos.json`. The app will then collect traffic data for each repository and store it in the database.
