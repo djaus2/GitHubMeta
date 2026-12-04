@@ -2,11 +2,11 @@
 
 Shared library for GitHubMeta host applications.
 
-- NuGet package: https://www.nuget.org/packages/GitHubMetaLib
+- NuGet package: <https://www.nuget.org/packages/GitHubMetaLib>
 
 ## Purpose
 
-`GitHubMetaLib` centralizes reusable functionality used by `GitHubMetaConsole`, `GitHubMetaWPF`, `GitHubMetaBla` *(Blazor)*  and future apps in this solution.
+`GitHubMetaLib` centralizes reusable functionality used by `GitHubMetaConsole`, `GitHubMetaWPF`, `GitHubMetaBla` *(Blazor)* and any future apps in this solution.
 
 ## Features
 
@@ -43,11 +43,11 @@ var repoRoot = RepoEnvironment.ResolveRepoRoot();
 var dbPath = RepoEnvironment.GetDatabasePath(repoRoot);
 
 var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN")
-		   ?? SecureTokenStore.LoadToken();
+           ?? SecureTokenStore.LoadToken();
 
 if (string.IsNullOrWhiteSpace(token))
 {
-	throw new InvalidOperationException("Token required.");
+    throw new InvalidOperationException("Token required.");
 }
 
 SecureTokenStore.SaveToken(token);
@@ -57,7 +57,7 @@ await service.EnsureSchemaAsync();
 
 foreach (var repo in await service.GetRepositoryConfigsAsync())
 {
-	await service.SyncRepositoryAsync(repo, token);
+    await service.SyncRepositoryAsync(repo, token);
 }
 ```
 
