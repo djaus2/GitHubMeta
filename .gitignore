@@ -59,4 +59,5 @@ nunit-*.xml
 /github-traffic.db
 /github-traffics.db
 /GitHubMetaLib/github-traffics.db
+/GitHubMetaLib/github-traffics.db.*.bak
 /GitHubMetaBla/App_Data/

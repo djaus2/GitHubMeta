@@ -81,10 +81,13 @@ dotnet run --project .\GitHubMetaConsole\GitHubMetaConsole.csproj -- --save-toke
 Data is stored in `github-traffics.db` using entities:
 
 - This file is now in the shared library project `GitHubMetaLib\github-traffics.db` and is used by both apps.
-- Repository
+- GitHubRepOwner (GitHub owner logins, e.g. `djaus2`)
+- Repository (`Owner` references GitHubRepOwner, plus `ProjectName`)
 - ViewDay (day index table)
 - CloneDay (references day index and stores clones + views metrics)
-- SyncRun
+- SyncRun (one row per repository sync; `Owner` references GitHubRepOwner)
+
+Older databases (with a text `User` column on Repository) are upgraded automatically the first time an app opens them; a backup `github-traffics.db.pre-owner.<timestamp>.bak` is written alongside first. Older app builds (e.g. Release builds using NuGet GitHubMetaLib 1.2.0) cannot read an upgraded database.
 
 > Note: There is a sample database `github-traffics_sample.db`.  
 When you first run the app it will create `GitHubMetaLib\github-traffics.db` and populate it with the repositories in `startup_repos.json`. The app will then collect traffic data for each repository and store it in the database.

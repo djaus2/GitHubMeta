@@ -218,19 +218,28 @@ public sealed class TrafficDataService
     {
         await using var db = await OpenAsync();
         var sql = """
+                  CREATE TABLE IF NOT EXISTS GitHubRepOwner (
+                      Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      Login TEXT NOT NULL COLLATE NOCASE,
+                      UNIQUE(Login)
+                  );
+
                   CREATE TABLE IF NOT EXISTS Repository (
                       Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                      [User] TEXT NOT NULL,
+                      Owner INTEGER NOT NULL,
                       ProjectName TEXT NOT NULL,
-                      UNIQUE([User], ProjectName)
+                      UNIQUE(Owner, ProjectName),
+                      FOREIGN KEY (Owner) REFERENCES GitHubRepOwner(Id)
                   );
 
                   CREATE TABLE IF NOT EXISTS SyncRun (
                       Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      Owner INTEGER NOT NULL,
                       StartedUtc TEXT NOT NULL,
                       CompletedUtc TEXT,
                       Status TEXT NOT NULL,
-                      ErrorMessage TEXT
+                      ErrorMessage TEXT,
+                      FOREIGN KEY (Owner) REFERENCES GitHubRepOwner(Id)
                   );
 
                   CREATE TABLE IF NOT EXISTS ViewDay (
@@ -258,6 +267,7 @@ public sealed class TrafficDataService
         cmd.CommandText = sql;
         await cmd.ExecuteNonQueryAsync();
 
+        await MigrateOwnerTablesIfNeededAsync(db);
         await MigrateTrafficTablesIfNeededAsync(db);
     }
 
@@ -276,7 +286,8 @@ public sealed class TrafficDataService
         }
 
         await using var db = await OpenAsync();
-        var syncRunId = await CreateSyncRunAsync(db, DateTime.UtcNow);
+        var ownerId = await UpsertOwnerAsync(db, repo.Owner);
+        var syncRunId = await CreateSyncRunAsync(db, ownerId, DateTime.UtcNow);
 
         try
         {
@@ -318,7 +329,8 @@ public sealed class TrafficDataService
                               FROM Repository r
                               INNER JOIN CloneDay c ON c.RepositoryId = r.Id
                               INNER JOIN ViewDay v ON v.DayIndex = c.DayIndex
-                              WHERE r.[User] = $owner
+                              INNER JOIN GitHubRepOwner o ON o.Id = r.Owner
+                              WHERE o.Login = $owner
                                 AND r.ProjectName = $name
                                 AND date(v.[Date]) = date($date)
                           );
@@ -434,7 +446,12 @@ public sealed class TrafficDataService
         await using var db = await OpenAsync();
 
         await using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT Id, [User] || '/' || ProjectName AS Name FROM Repository ORDER BY Name;";
+        cmd.CommandText = """
+                          SELECT r.Id, o.Login || '/' || r.ProjectName AS Name
+                          FROM Repository r
+                          INNER JOIN GitHubRepOwner o ON o.Id = r.Owner
+                          ORDER BY Name;
+                          """;
 
         var list = new List<(long Id, string Name)>();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -452,7 +469,12 @@ public sealed class TrafficDataService
         await using var db = await OpenAsync();
 
         await using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT [User], ProjectName FROM Repository ORDER BY [User], ProjectName;";
+        cmd.CommandText = """
+                          SELECT o.Login, r.ProjectName
+                          FROM Repository r
+                          INNER JOIN GitHubRepOwner o ON o.Id = r.Owner
+                          ORDER BY o.Login, r.ProjectName;
+                          """;
 
         var list = new List<RepoConfig>();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -541,14 +563,15 @@ public sealed class TrafficDataService
         return result;
     }
 
-    private static async Task<long> CreateSyncRunAsync(SqliteConnection db, DateTime startedUtc)
+    private static async Task<long> CreateSyncRunAsync(SqliteConnection db, long ownerId, DateTime startedUtc)
     {
         await using var cmd = db.CreateCommand();
         cmd.CommandText = """
-                          INSERT INTO SyncRun (StartedUtc, Status)
-                          VALUES ($startedUtc, 'Running');
+                          INSERT INTO SyncRun (Owner, StartedUtc, Status)
+                          VALUES ($owner, $startedUtc, 'Running');
                           SELECT last_insert_rowid();
                           """;
+        cmd.Parameters.AddWithValue("$owner", ownerId);
         cmd.Parameters.AddWithValue("$startedUtc", startedUtc.ToString("O"));
         var value = await cmd.ExecuteScalarAsync();
         return (long)(value ?? 0L);
@@ -571,21 +594,42 @@ public sealed class TrafficDataService
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task<long> UpsertRepositoryAsync(SqliteConnection db, string user, string projectName)
+    private static async Task<long> UpsertOwnerAsync(SqliteConnection db, string login)
     {
+        await using var selectCmd = db.CreateCommand();
+        selectCmd.CommandText = "SELECT Id FROM GitHubRepOwner WHERE Login = $login;";
+        selectCmd.Parameters.AddWithValue("$login", login);
+        if (await selectCmd.ExecuteScalarAsync() is { } existing)
+        {
+            return Convert.ToInt64(existing);
+        }
+
         await using var insertCmd = db.CreateCommand();
         insertCmd.CommandText = """
-                                INSERT INTO Repository ([User], ProjectName)
-                                VALUES ($user, $projectName)
-                                ON CONFLICT([User], ProjectName) DO NOTHING;
+                                INSERT INTO GitHubRepOwner (Login) VALUES ($login);
+                                SELECT last_insert_rowid();
                                 """;
-        insertCmd.Parameters.AddWithValue("$user", user);
+        insertCmd.Parameters.AddWithValue("$login", login);
+        return Convert.ToInt64(await insertCmd.ExecuteScalarAsync());
+    }
+
+    private static async Task<long> UpsertRepositoryAsync(SqliteConnection db, string owner, string projectName)
+    {
+        var ownerId = await UpsertOwnerAsync(db, owner);
+
+        await using var insertCmd = db.CreateCommand();
+        insertCmd.CommandText = """
+                                INSERT INTO Repository (Owner, ProjectName)
+                                VALUES ($owner, $projectName)
+                                ON CONFLICT(Owner, ProjectName) DO NOTHING;
+                                """;
+        insertCmd.Parameters.AddWithValue("$owner", ownerId);
         insertCmd.Parameters.AddWithValue("$projectName", projectName);
         await insertCmd.ExecuteNonQueryAsync();
 
         await using var selectCmd = db.CreateCommand();
-        selectCmd.CommandText = "SELECT Id FROM Repository WHERE [User] = $user AND ProjectName = $projectName;";
-        selectCmd.Parameters.AddWithValue("$user", user);
+        selectCmd.CommandText = "SELECT Id FROM Repository WHERE Owner = $owner AND ProjectName = $projectName;";
+        selectCmd.Parameters.AddWithValue("$owner", ownerId);
         selectCmd.Parameters.AddWithValue("$projectName", projectName);
         var value = await selectCmd.ExecuteScalarAsync();
         return Convert.ToInt64(value);
@@ -641,6 +685,112 @@ public sealed class TrafficDataService
             cmd.Parameters.AddWithValue("$syncRunId", syncRunId);
             await cmd.ExecuteNonQueryAsync();
         }
+    }
+
+    /// <summary>
+    /// One-off upgrade of pre-owner databases: Repository.[User] text becomes Repository.Owner (GitHubRepOwner.Id),
+    /// and SyncRun gains Owner (from the repository it synced, else the first owner). Ids are preserved; a backup is written first.
+    /// </summary>
+    private async Task MigrateOwnerTablesIfNeededAsync(SqliteConnection db)
+    {
+        var repositoryColumns = await GetColumnNamesAsync(db, "Repository");
+        if (!repositoryColumns.Contains("User"))
+        {
+            return;
+        }
+
+        await BackupDatabaseAsync(db, "pre-owner");
+
+        await using (var fkOff = db.CreateCommand())
+        {
+            fkOff.CommandText = "PRAGMA foreign_keys = OFF;";
+            await fkOff.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            await using var tx = await db.BeginTransactionAsync();
+            await using (var cmd = db.CreateCommand())
+            {
+                cmd.Transaction = (SqliteTransaction)tx;
+                cmd.CommandText = """
+                                  INSERT INTO GitHubRepOwner (Login)
+                                  SELECT [User] FROM Repository WHERE true
+                                  GROUP BY [User] COLLATE NOCASE ORDER BY MIN(Id)
+                                  ON CONFLICT(Login) DO NOTHING;
+
+                                  CREATE TABLE Repository_new (
+                                      Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                      Owner INTEGER NOT NULL,
+                                      ProjectName TEXT NOT NULL,
+                                      UNIQUE(Owner, ProjectName),
+                                      FOREIGN KEY (Owner) REFERENCES GitHubRepOwner(Id)
+                                  );
+                                  INSERT INTO Repository_new (Id, Owner, ProjectName)
+                                  SELECT r.Id, o.Id, r.ProjectName
+                                  FROM Repository r
+                                  INNER JOIN GitHubRepOwner o ON o.Login = r.[User];
+
+                                  CREATE TABLE SyncRun_new (
+                                      Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                      Owner INTEGER NOT NULL,
+                                      StartedUtc TEXT NOT NULL,
+                                      CompletedUtc TEXT,
+                                      Status TEXT NOT NULL,
+                                      ErrorMessage TEXT,
+                                      FOREIGN KEY (Owner) REFERENCES GitHubRepOwner(Id)
+                                  );
+                                  INSERT INTO SyncRun_new (Id, Owner, StartedUtc, CompletedUtc, Status, ErrorMessage)
+                                  SELECT s.Id, x.Owner, s.StartedUtc, s.CompletedUtc, s.Status, s.ErrorMessage
+                                  FROM SyncRun s
+                                  INNER JOIN (
+                                      SELECT s2.Id,
+                                             COALESCE(
+                                                 (SELECT r.Owner FROM CloneDay c
+                                                  INNER JOIN Repository_new r ON r.Id = c.RepositoryId
+                                                  WHERE c.SyncRunId = s2.Id LIMIT 1),
+                                                 (SELECT MIN(Id) FROM GitHubRepOwner)) AS Owner
+                                      FROM SyncRun s2
+                                  ) x ON x.Id = s.Id
+                                  WHERE x.Owner IS NOT NULL;
+
+                                  DROP TABLE Repository;
+                                  ALTER TABLE Repository_new RENAME TO Repository;
+                                  DROP TABLE SyncRun;
+                                  ALTER TABLE SyncRun_new RENAME TO SyncRun;
+                                  """;
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            await using (var check = db.CreateCommand())
+            {
+                check.Transaction = (SqliteTransaction)tx;
+                check.CommandText = "PRAGMA foreign_key_check;";
+                await using var reader = await check.ExecuteReaderAsync();
+                if (await reader.ReadAsync())
+                {
+                    throw new InvalidOperationException(
+                        $"Owner migration failed foreign key check on table {reader.GetString(0)}; database left unchanged.");
+                }
+            }
+
+            await tx.CommitAsync();
+        }
+        finally
+        {
+            await using var fkOn = db.CreateCommand();
+            fkOn.CommandText = "PRAGMA foreign_keys = ON;";
+            await fkOn.ExecuteNonQueryAsync();
+        }
+    }
+
+    private async Task BackupDatabaseAsync(SqliteConnection db, string suffix)
+    {
+        var backupPath = $"{_dbPath}.{suffix}.{DateTime.Now:yyyyMMddHHmmss}.bak";
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "VACUUM INTO $path;";
+        cmd.Parameters.AddWithValue("$path", backupPath);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private static async Task MigrateTrafficTablesIfNeededAsync(SqliteConnection db)
