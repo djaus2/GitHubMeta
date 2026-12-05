@@ -6,7 +6,7 @@ Changes made on 2026-12-04 (GitHubMetaLib 1.9.1). The goal is to future-proof th
 
 | Table | Before | After |
 |---|---|---|
-| `GitHubRepOwner` | *(did not exist)* | New. One row per GitHub login (`Id`, `Login`). Logins are unique and case-insensitive. |
+| `GitHubRepOwner` | *(did not exist)* | New. One row per GitHub login (`Id`, `Login`, `Admin`). Logins are unique and case-insensitive. |
 | `Repository` | `[User]` text column holding the login | `Owner` integer column referencing `GitHubRepOwner.Id` |
 | `SyncRun` | No owner | New `Owner` column referencing `GitHubRepOwner.Id`: the owner of the repository that run synced |
 | `ViewDay`, `CloneDay` | | Unchanged |
@@ -15,6 +15,7 @@ Changes made on 2026-12-04 (GitHubMetaLib 1.9.1). The goal is to future-proof th
 CREATE TABLE GitHubRepOwner (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     Login TEXT NOT NULL COLLATE NOCASE,
+    Admin INTEGER NOT NULL DEFAULT 0,
     UNIQUE(Login)
 );
 
@@ -69,12 +70,17 @@ To undo the migration, stop the apps and copy the `.pre-owner.*.bak` file back o
 - **Release builds now use 1.9.1.** `Directory.Packages.props` references GitHubMetaLib 1.9.1 from nuget.org, and Debug builds use the local project.
 - **A hosted Blazor server has its own database.** It is migrated the same way the first time the new build starts.
 
-## Future use
+## Admin and sign-in (Blazor)
 
-Owner is currently stored, not used for filtering. It provides the basis for:
+Added in GitHubMetaLib 1.9.9 (a pre-release of 2.0): the `Admin` column (0 or 1) on `GitHubRepOwner`.
 
-- showing or syncing only the signed-in GitHub user's repositories in the Blazor app,
-- reporting which owner each sync run was for.
+- **One Admin:** at startup, `EnsureSchemaAsync` adds the column to older databases if it is missing. It then sets `Admin = 1` on the first owner (lowest `Id`, `djaus2` here) and `Admin = 0` on every other owner.
+- **Owners only:** Blazor sign-in (GitHub MFA) is accepted only for logins already in `GitHubRepOwner`, Admin or not. Anyone else gets "not in this site's Owners list". `GitHub:AllowedUsers`, if set, still applies too.
+- **First user:** if `GitHubRepOwner` is empty, the first person to sign in is added as owner 1 and becomes the Admin. This is a known weakness for a newly hosted site; seeding the database (for example from `startup_repos.json`) avoids it.
+- **Admin adds owners:** only the Admin sees the **Owners** section on the Admin page, to add a GitHub login on request or remove one. An owner can only be removed if it has no tracked repositories or sync history. The Admin can't be removed.
+- **Own repos only:** every signed-in owner, Admin included, sees and can track, untrack and sync only repositories under their own login. Tracking therefore never adds anyone else to the Owners list.
+- **Library API:** `GetSignInOwnerAsync(login)`, `GetOwnersAsync()`, `AddOwnerAsync(login)` and `RemoveOwnerAsync(id)`, using the `RepoOwner(Id, Login, Admin)` record.
+- **Existing sessions:** removing an owner doesn't end a session they already have open. It takes effect at their next sign-in.
 
 ## Other changes the same day
 

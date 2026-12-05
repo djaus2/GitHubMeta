@@ -48,7 +48,7 @@ No GitHub sign-in or MFA.
 ## Blazor (GitHubMetaBla)
 
 - Never uses a PAT: it does not read `GITHUB_TOKEN`, `GitHub:Token` or `token.dat`.
-- **Sign in with GitHub**: GitHub handles login and MFA; accounts without two-factor authentication are refused. Optional `GitHub:AllowedUsers` limits who can sign in.
+- **Sign in with GitHub**: GitHub handles login and MFA; accounts without two-factor authentication are refused, and so are logins not in the Owners list (`GitHubRepOwner`; see [Owner-and-GitHubRepOwner.md](Owner-and-GitHubRepOwner.md)). Optional `GitHub:AllowedUsers` limits who can sign in further.
 - The temporary sign-in token is kept in server memory only and is used for the Admin page (list your repos, track/untrack, **Sync**).
 - **Public visitors** (not signed in) only see data already in the database. The dashboard never calls GitHub, so new data appears only after a signed-in user syncs. (A scheduled sync is planned for later.)
 - The Blazor service is intended to be hosted separately from the Console and WPF apps, with its own database (`GitHubMeta:DatabasePath`, default `App_Data/github-traffics.db` outside the repo). There, only signed-in syncs add data.

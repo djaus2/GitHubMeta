@@ -18,6 +18,8 @@ public sealed class RepoConfig
     public override string ToString() => $"{Owner}/{Name}";
 }
 
+public sealed record RepoOwner(long Id, string Login, bool Admin);
+
 public sealed record TrafficDay(DateTime Date, int Count, int Uniques);
 
 public sealed record DailyTrafficRow(

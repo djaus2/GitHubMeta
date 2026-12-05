@@ -48,7 +48,7 @@
 
 <section class="card">
     <h2>My GitHub repositories</h2>
-    <p class="muted small">Repositories you can push to. Traffic for tracked repositories (including private ones) is shown on the public dashboard.</p>
+    <p class="muted small">Repositories owned by your GitHub account (@_login). Only a repository's owner can track, untrack or sync it. Traffic for tracked repositories (including private ones) is shown on the public dashboard.</p>
     <div class="row">
         <input type="search" placeholder="Search name, visibility, status or date" @bind="_filter" @bind:event="oninput" />
         <label class="inline"><input type="checkbox" @bind="_trackedOnly" /> Tracked only</label>
@@ -106,6 +106,42 @@
     </table>
 </section>
 
+@if (_isAdmin)
+{
+    <section class="card">
+        <h2>Owners</h2>
+        <p class="muted small">GitHub accounts allowed to sign in. Only the admin (the first owner) can add or remove owners.</p>
+        <div class="row">
+            <input type="text" placeholder="GitHub login" @bind="_newOwner" @bind:event="oninput" />
+            <button class="btn" disabled="@(string.IsNullOrWhiteSpace(_newOwner))" @onclick="AddOwnerAsync">Add owner</button>
+        </div>
+        @if (_ownerMessage is not null)
+        {
+            <p class="status">@_ownerMessage</p>
+        }
+        <table class="data">
+            <thead>
+                <tr><th>Login</th><th>Role</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var owner in _owners)
+                {
+                    <tr>
+                        <td><a href="https://github.com/@owner.Login" target="_blank" rel="noopener">@owner.Login</a></td>
+                        <td>@(owner.Admin ? "Admin" : "Owner")</td>
+                        <td class="actions">
+                            @if (!owner.Admin)
+                            {
+                                <button class="btn btn-small" @onclick="() => RemoveOwnerAsync(owner)">Remove</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+
 @code {
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -120,6 +156,10 @@
     private string? _loadError;
     private string? _message;
     private long? _confirmRemoveId;
+    private bool _isAdmin;
+    private IReadOnlyList<RepoOwner> _owners = [];
+    private string _newOwner = "";
+    private string? _ownerMessage;
 
     private enum SortColumn { Name, Visibility, LastModified, Status }
 
@@ -184,6 +224,8 @@
         .Select(r => new RepoConfig { Owner = r.Owner, Name = r.Name })
         .ToList();
 
+    private bool IsMine(GitHubRepo repo) => string.Equals(repo.Owner, _login, StringComparison.OrdinalIgnoreCase);
+
     private long? TrackedId(GitHubRepo repo) => _tracked.TryGetValue(repo.FullName, out var id) ? id : null;
 
     protected override async Task OnInitializedAsync()
@@ -194,6 +236,11 @@
         var user = (await AuthState).User;
         _login = user.Identity?.Name ?? "";
         _token = Sessions.GetToken(user);
+        _isAdmin = user.IsInRole(GitHubAuth.AdminRole);
+        if (_isAdmin)
+        {
+            _owners = await Service.GetOwnersAsync();
+        }
 
         await RefreshTrackedAsync();
         await LoadGitHubReposAsync();
@@ -210,7 +257,9 @@
         _loading = true;
         try
         {
-            _gitHubRepos = (await RepoClient.GetPushableRepositoriesAsync(_token)).ToList();
+            _gitHubRepos = (await RepoClient.GetPushableRepositoriesAsync(_token))
+                .Where(IsMine)
+                .ToList();
         }
         catch (Exception ex)
         {
@@ -243,6 +292,11 @@
 
     private async Task TrackAsync(GitHubRepo repo)
     {
+        if (!IsMine(repo))
+        {
+            return;
+        }
+
         _failures = [];
         await Coordinator.AddRepositoryAsync(repo.Owner, repo.Name);
         await RefreshTrackedAsync();
@@ -256,10 +310,32 @@
 
     private async Task UntrackAsync(GitHubRepo repo, long id)
     {
+        if (!IsMine(repo))
+        {
+            return;
+        }
+
         _confirmRemoveId = null;
         await Coordinator.RemoveRepositoryAsync(id);
         await RefreshTrackedAsync();
         _message = $"Stopped tracking {repo.FullName} and removed its data.";
+    }
+
+    private async Task AddOwnerAsync()
+    {
+        var login = _newOwner.Trim();
+        await Service.AddOwnerAsync(login);
+        _owners = await Service.GetOwnersAsync();
+        _newOwner = "";
+        _ownerMessage = $"{login} can now sign in.";
+    }
+
+    private async Task RemoveOwnerAsync(RepoOwner owner)
+    {
+        _ownerMessage = await Service.RemoveOwnerAsync(owner.Id)
+            ? $"Removed {owner.Login}."
+            : $"{owner.Login} still has tracked repositories or sync history, so it was not removed.";
+        _owners = await Service.GetOwnersAsync();
     }
 
     private void OnStatusChanged() => _ = InvokeAsync(StateHasChanged);

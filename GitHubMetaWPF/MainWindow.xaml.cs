@@ -11,6 +11,7 @@ namespace GitHubMetaWPF;
 public partial class MainWindow : Window
 {
     private const int DefaultRangeDays = 14;
+    private const long TotalsId = -1;
     private const double ChartRightPadding = 10;
     private const double ChartBottomPadding = 10;
     private readonly string _repoRoot;
@@ -172,7 +173,13 @@ public partial class MainWindow : Window
         var repos = await _service.GetRepositoriesAsync();
         var selectedId = RepositoryComboBox.SelectedValue as long?;
 
-        RepositoryComboBox.ItemsSource = repos.Select(r => new RepositoryListItem(r.Id, r.Name)).ToList();
+        var items = repos.Select(r => new RepositoryListItem(r.Id, r.Name)).ToList();
+        if (items.Count > 0)
+        {
+            items.Add(new RepositoryListItem(TotalsId, $"Totals ({items.Count} repositories)"));
+        }
+
+        RepositoryComboBox.ItemsSource = items;
         if (RepositoryComboBox.Items.Count > 0)
         {
             var list = (IReadOnlyList<RepositoryListItem>)RepositoryComboBox.ItemsSource;
@@ -216,13 +223,41 @@ public partial class MainWindow : Window
             FromDatePicker.SelectedDate = fromDate;
         }
 
-        var rows = await _service.GetDailyRowsAsync(repo.Id, fromDate, toDate);
-        var totals = await _service.GetTotalsAsync(repo.Id, fromDate, toDate);
+        var (rows, totals) = repo.Id == TotalsId
+            ? await LoadCombinedAsync(fromDate, toDate)
+            : (await _service.GetDailyRowsAsync(repo.Id, fromDate, toDate), await _service.GetTotalsAsync(repo.Id, fromDate, toDate));
 
         DailyDataGrid.ItemsSource = rows;
         ApplyTotals(totals);
         ApplyDashboard(rows, totals, fromDate, toDate);
         StatusTextBlock.Text = $"Loaded {rows.Count} day(s) for {repo.Name}.";
+    }
+
+    private async Task<(IReadOnlyList<DailyTrafficRow> Rows, TrafficTotals Totals)> LoadCombinedAsync(DateTime fromDate, DateTime toDate)
+    {
+        var rows = new List<DailyTrafficRow>();
+        var totals = new TrafficTotals(0, 0, 0, 0);
+        foreach (var repo in ((IReadOnlyList<RepositoryListItem>)RepositoryComboBox.ItemsSource).Where(r => r.Id != TotalsId))
+        {
+            rows.AddRange(await _service.GetDailyRowsAsync(repo.Id, fromDate, toDate));
+            var t = await _service.GetTotalsAsync(repo.Id, fromDate, toDate);
+            totals = new TrafficTotals(
+                totals.TotalClones + t.TotalClones,
+                totals.TotalUniqueCloners + t.TotalUniqueCloners,
+                totals.TotalViews + t.TotalViews,
+                totals.TotalUniqueViewers + t.TotalUniqueViewers);
+        }
+
+        var combined = rows.GroupBy(r => r.Date.Date)
+            .OrderBy(g => g.Key)
+            .Select(g => new DailyTrafficRow(
+                g.Key,
+                g.Sum(r => r.Clones),
+                g.Sum(r => r.UniqueCloners),
+                g.Sum(r => r.Views),
+                g.Sum(r => r.UniqueViewers)))
+            .ToList();
+        return (combined, totals);
     }
 
     private void ApplyTotals(TrafficTotals totals)
@@ -1326,7 +1361,7 @@ public partial class MainWindow : Window
 
     private async void RemoveRepositoryMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (RepositoryComboBox.SelectedItem is not RepositoryListItem selected)
+        if (RepositoryComboBox.SelectedItem is not RepositoryListItem selected || selected.Id == TotalsId)
         {
             StatusTextBlock.Text = "Select a repository first.";
             return;

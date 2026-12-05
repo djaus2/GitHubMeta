@@ -16,6 +16,10 @@ The Configuration panel has two rows:
   - Beside it: **Matches PAT** (green), **PAT belongs to ...** (orange), or a grey note for no/invalid token.
   - The PAT owner is looked up via GitHub `GET /user` when the token changes.
 
+## Totals
+
+The **Repository** menu ends with **Totals (n repositories)**. It adds up every tracked repository per day, for the totals, the graphs and the table. Unique counts are summed per repository, so someone who cloned two repos counts twice. **Remove selected** ignores it.
+
 ## Display modes
 
 The dashboard supports three modes:

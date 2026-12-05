@@ -10,6 +10,16 @@
 
 <section class="card filters">
     <label>
+        Owner
+        <select @bind="SelectedOwner" @bind:after="OnOwnerChangedAsync">
+            <option value="">(all owners)</option>
+            @foreach (var owner in _owners)
+            {
+                <option value="@owner">@owner</option>
+            }
+        </select>
+    </label>
+    <label>
         Repository
         <select @bind="SelectedRepoId" @bind:after="LoadDataAsync">
             @if (_repos.Count == 0)
@@ -19,6 +29,10 @@
             @foreach (var repo in _repos)
             {
                 <option value="@repo.Id">@repo.Name</option>
+            }
+            @if (_repos.Count > 0)
+            {
+                <option value="@TotalsId">Totals (@_repos.Count repositories)</option>
             }
         </select>
     </label>
@@ -108,11 +122,16 @@ else
 
     private enum DisplayMode { Clones, Views, Table }
 
+    private List<RepositoryListItem> _allRepos = [];
     private List<RepositoryListItem> _repos = [];
+    private List<string> _owners = [];
     private IReadOnlyList<DailyTrafficRow> _rows = [];
     private List<DailyTrafficRow> _ordered = [];
     private List<DateTime> _dates = [];
     private TrafficTotals _totals = new(0, 0, 0, 0);
+
+    private string SelectedOwner { get; set; } = "";
+    private const long TotalsId = -1;
 
     private long SelectedRepoId { get; set; }
     private DateTime FromDate { get; set; } = DateTime.Today.AddDays(-(DefaultRangeDays - 1));
@@ -157,8 +176,59 @@ else
     private async Task RefreshRepositoriesAsync()
     {
         var repos = await Service.GetRepositoriesAsync();
-        _repos = repos.Select(r => new RepositoryListItem(r.Id, r.Name)).ToList();
-        if (_repos.All(r => r.Id != SelectedRepoId))
+        _allRepos = repos.Select(r => new RepositoryListItem(r.Id, r.Name)).ToList();
+        _owners = _allRepos.Select(r => OwnerOf(r.Name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (_owners.All(o => !string.Equals(o, SelectedOwner, StringComparison.OrdinalIgnoreCase)))
+        {
+            SelectedOwner = "";
+        }
+
+        ApplyOwnerFilter();
+    }
+
+    private async Task LoadCombinedAsync()
+    {
+        var rows = new List<DailyTrafficRow>();
+        var totals = new TrafficTotals(0, 0, 0, 0);
+        foreach (var repo in _repos)
+        {
+            rows.AddRange(await Service.GetDailyRowsAsync(repo.Id, FromDate, ToDate));
+            var t = await Service.GetTotalsAsync(repo.Id, FromDate, ToDate);
+            totals = new TrafficTotals(
+                totals.TotalClones + t.TotalClones,
+                totals.TotalUniqueCloners + t.TotalUniqueCloners,
+                totals.TotalViews + t.TotalViews,
+                totals.TotalUniqueViewers + t.TotalUniqueViewers);
+        }
+
+        _rows = rows.GroupBy(r => r.Date.Date)
+            .Select(g => new DailyTrafficRow(
+                g.Key,
+                g.Sum(r => r.Clones),
+                g.Sum(r => r.UniqueCloners),
+                g.Sum(r => r.Views),
+                g.Sum(r => r.UniqueViewers)))
+            .ToList();
+        _totals = totals;
+    }
+
+    private static string OwnerOf(string repoName) => repoName.Split('/', 2)[0];
+
+    private async Task OnOwnerChangedAsync()
+    {
+        ApplyOwnerFilter();
+        await LoadDataAsync();
+    }
+
+    private void ApplyOwnerFilter()
+    {
+        _repos = SelectedOwner.Length == 0
+            ? _allRepos
+            : _allRepos.Where(r => string.Equals(OwnerOf(r.Name), SelectedOwner, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (_repos.Count == 0 || (SelectedRepoId != TotalsId && _repos.All(r => r.Id != SelectedRepoId)))
         {
             SelectedRepoId = _repos.FirstOrDefault()?.Id ?? 0;
         }
@@ -175,8 +245,16 @@ else
             return;
         }
 
-        _rows = await Service.GetDailyRowsAsync(SelectedRepoId, FromDate, ToDate);
-        _totals = await Service.GetTotalsAsync(SelectedRepoId, FromDate, ToDate);
+        if (SelectedRepoId == TotalsId)
+        {
+            await LoadCombinedAsync();
+        }
+        else
+        {
+            _rows = await Service.GetDailyRowsAsync(SelectedRepoId, FromDate, ToDate);
+            _totals = await Service.GetTotalsAsync(SelectedRepoId, FromDate, ToDate);
+        }
+
         _ordered = _rows.OrderBy(r => r.Date).ToList();
         _dates = _ordered.Select(r => r.Date).ToList();
     }

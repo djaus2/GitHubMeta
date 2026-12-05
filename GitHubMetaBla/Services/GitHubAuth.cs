@@ -1,3 +1,4 @@
+using GitHubMetaLib;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
@@ -39,7 +40,8 @@ public sealed class GitHubSignInException(string code, string message) : Excepti
 
 /// <summary>
 /// GitHub OAuth sign-in. GitHub performs the login (including MFA); only accounts with two-factor
-/// authentication enabled (and, optionally, listed in GitHub:AllowedUsers) are accepted.
+/// authentication enabled, that are in the Owners list (GitHubRepOwner), and (optionally) listed in GitHub:AllowedUsers are accepted.
+/// The first sign-in to an empty database becomes the first owner (Admin). Admin owners get the Admin role.
 /// The OAuth token stays in server memory (<see cref="GitHubSessionStore"/>); the cookie holds only identity claims.
 /// </summary>
 public static class GitHubAuth
@@ -47,6 +49,7 @@ public static class GitHubAuth
     public const string Scheme = "GitHub";
     public const string HttpClientName = "GitHub";
     public const string CallbackPath = "/signin-github";
+    public const string AdminRole = "Admin";
 
     public static void ConfigureClient(HttpClient client)
     {
@@ -139,9 +142,17 @@ public static class GitHubAuth
             throw new GitHubSignInException("notallowed", $"GitHub account {login} is not in GitHub:AllowedUsers.");
         }
 
+        var data = context.HttpContext.RequestServices.GetRequiredService<TrafficDataService>();
+        var owner = await data.GetSignInOwnerAsync(login)
+            ?? throw new GitHubSignInException("notowner", $"GitHub account {login} is not in the Owners list.");
+
         var identity = context.Identity!;
         identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, id));
         identity.AddClaim(new Claim(ClaimTypes.Name, login));
+        if (owner.Admin)
+        {
+            identity.AddClaim(new Claim(ClaimTypes.Role, AdminRole));
+        }
 
         context.HttpContext.RequestServices.GetRequiredService<GitHubSessionStore>().SetToken(id, context.AccessToken!);
     }

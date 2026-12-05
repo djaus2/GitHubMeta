@@ -4,7 +4,7 @@ Blazor Server web app for GitHub repository traffic, built on `GitHubMetaLib`.
 
 ## Pages
 
-- `/` public dashboard: clones/views graphs and daily table from the shared database. No sign-in required.
+- `/` public dashboard: clones/views graphs and daily table from the shared database. No sign-in required. Choose an **Owner** (or all owners), then one of that owner's repositories, or **Totals** to add up all the listed repositories per day (unique counts are summed per repository, so a person visiting two repos counts twice).
 - `/admin` signed-in GitHub users: lists your repositories (those you can push to), track/untrack them, and sync their traffic using your GitHub sign-in.
 - `/login` "Sign in with GitHub". GitHub handles the login, including MFA. Accounts without two-factor authentication are refused.
 
@@ -27,7 +27,8 @@ When hosted, use the environment variables `GitHub__ClientId` and `GitHub__Clien
 
 ## Configuration
 
-- `GitHub:AllowedUsers` optional comma-separated GitHub logins allowed to sign in. Empty allows any GitHub account with two-factor authentication.
+- Sign-in is limited to GitHub logins in the database's Owners list (`GitHubRepOwner`). The first owner is the Admin and adds other owners on the Admin page; on an empty database the first person to sign in becomes the Admin. Each owner can only track and sync their own repositories. See [../docs/Owner-and-GitHubRepOwner.md](../docs/Owner-and-GitHubRepOwner.md).
+- `GitHub:AllowedUsers` optional comma-separated GitHub logins allowed to sign in (in addition to the Owners list). Empty adds no extra restriction.
 - `GitHub:Scopes` OAuth scopes (default `read:user repo`; traffic data needs push access, `read:user` is needed to check two-factor authentication).
 - `GitHubMeta:DatabasePath` (default: shared `GitHubMetaLib/github-traffics.db` when run from the repo, else `App_Data/github-traffics.db`).
 - `GitHubMeta:StartupReposPath` (default: `startup_repos.json` at the repo root).
@@ -37,6 +38,8 @@ The OAuth token is kept in server memory only; after a server restart, users sig
 The app never uses a PAT (no `GITHUB_TOKEN`, no `token.dat`). Public visitors only see data already in the database, which a signed-in (MFA) user put there with **Sync**. See [PATs and tokens](../docs/PAT-and-tokens.md).
 
 ## Run
+
+See [../docs/Running-the-apps.md](../docs/Running-the-apps.md) for local and hosted setup, and how Blazor's multi-user roles compare with the single-user Console and WPF apps.
 
 ```bash
 dotnet run --project GitHubMetaBla

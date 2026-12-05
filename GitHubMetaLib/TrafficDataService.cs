@@ -221,6 +221,7 @@ public sealed class TrafficDataService
                   CREATE TABLE IF NOT EXISTS GitHubRepOwner (
                       Id INTEGER PRIMARY KEY AUTOINCREMENT,
                       Login TEXT NOT NULL COLLATE NOCASE,
+                      Admin INTEGER NOT NULL DEFAULT 0,
                       UNIQUE(Login)
                   );
 
@@ -268,7 +269,79 @@ public sealed class TrafficDataService
         await cmd.ExecuteNonQueryAsync();
 
         await MigrateOwnerTablesIfNeededAsync(db);
+        await EnsureOwnerAdminAsync(db);
         await MigrateTrafficTablesIfNeededAsync(db);
+    }
+
+    /// <summary>
+    /// The owner record for <paramref name="login"/>, or null if that login is not in GitHubRepOwner.
+    /// If there are no owners yet, the login is added as the first owner and so becomes the admin.
+    /// </summary>
+    public async Task<RepoOwner?> GetSignInOwnerAsync(string login)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+
+        await using (var countCmd = db.CreateCommand())
+        {
+            countCmd.CommandText = "SELECT COUNT(*) FROM GitHubRepOwner;";
+            if (Convert.ToInt64(await countCmd.ExecuteScalarAsync()) == 0)
+            {
+                await UpsertOwnerAsync(db, login);
+                await EnsureOwnerAdminAsync(db);
+            }
+        }
+
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT Id, Login, Admin FROM GitHubRepOwner WHERE Login = $login;";
+        cmd.Parameters.AddWithValue("$login", login);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync()
+            ? new RepoOwner(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2) == 1)
+            : null;
+    }
+
+    public async Task<IReadOnlyList<RepoOwner>> GetOwnersAsync()
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT Id, Login, Admin FROM GitHubRepOwner ORDER BY Id;";
+        await using var reader = await cmd.ExecuteReaderAsync();
+        var owners = new List<RepoOwner>();
+        while (await reader.ReadAsync())
+        {
+            owners.Add(new RepoOwner(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2) == 1));
+        }
+
+        return owners;
+    }
+
+    public async Task<long> AddOwnerAsync(string login)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+        var id = await UpsertOwnerAsync(db, login.Trim());
+        await EnsureOwnerAdminAsync(db);
+        return id;
+    }
+
+    /// <summary>
+    /// Removes a non-admin owner that has no repositories or sync runs. Returns false if it cannot be removed.
+    /// </summary>
+    public async Task<bool> RemoveOwnerAsync(long ownerId)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+                          DELETE FROM GitHubRepOwner
+                          WHERE Id = $id AND Admin = 0
+                            AND NOT EXISTS (SELECT 1 FROM Repository WHERE Owner = $id)
+                            AND NOT EXISTS (SELECT 1 FROM SyncRun WHERE Owner = $id);
+                          """;
+        cmd.Parameters.AddWithValue("$id", ownerId);
+        return await cmd.ExecuteNonQueryAsync() == 1;
     }
 
     public async Task SyncRepositoryAsync(RepoConfig repo, string token, bool todayOnly = false)
@@ -782,6 +855,27 @@ public sealed class TrafficDataService
             fkOn.CommandText = "PRAGMA foreign_keys = ON;";
             await fkOn.ExecuteNonQueryAsync();
         }
+    }
+
+    /// <summary>
+    /// Adds GitHubRepOwner.Admin to older databases, then makes the first owner (lowest Id) the only admin.
+    /// </summary>
+    private static async Task EnsureOwnerAdminAsync(SqliteConnection db)
+    {
+        if (!(await GetColumnNamesAsync(db, "GitHubRepOwner")).Contains("Admin"))
+        {
+            await using var alter = db.CreateCommand();
+            alter.CommandText = "ALTER TABLE GitHubRepOwner ADD COLUMN Admin INTEGER NOT NULL DEFAULT 0;";
+            await alter.ExecuteNonQueryAsync();
+        }
+
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+                          UPDATE GitHubRepOwner
+                          SET Admin = CASE WHEN Id = (SELECT MIN(Id) FROM GitHubRepOwner) THEN 1 ELSE 0 END
+                          WHERE Admin <> CASE WHEN Id = (SELECT MIN(Id) FROM GitHubRepOwner) THEN 1 ELSE 0 END;
+                          """;
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private async Task BackupDatabaseAsync(SqliteConnection db, string suffix)
