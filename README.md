@@ -18,7 +18,7 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
 
 ## Latest
 
-**GitHubMetaLib 1.9.9 (pre-release of 2.0):** Blazor is multi-user: sign-in is limited to the Owners list, the first owner is the only Admin and adds other owners, and each owner can only sync their own repos. The public dashboard has an **Owner** menu, and both Blazor and WPF have a **Totals** option that adds up all listed repos. See [docs/Running-the-apps.md](docs/Running-the-apps.md)
+**GitHubMetaLib 1.9.11 (pre-release of 2.0):** Blazor is multi-user: sign-in is limited to the Owners list, the first owner is the only Admin and adds other owners, and each owner can only sync their own repos. The public dashboard has an **Owner** menu, and both Blazor and WPF have a **Totals** option that adds up all listed repos. See [docs/Running-the-apps.md](docs/Running-the-apps.md)
 
 **Repository owners (GitHubMetaLib 1.9.1):** the database has a new `GitHubRepOwner` table (one row per GitHub login, currently `djaus2`). `Repository.Owner` and `SyncRun.Owner` now reference it instead of storing the login as text. Existing databases are upgraded automatically, with a backup made first, and the apps look and behave the same. `GitHubRepOwner.Admin` marks the first owner as the Admin. Blazor sign-in is limited to owners in that list, only the Admin can add owners, and each owner can only update their own repos. Details: [docs/Owner-and-GitHubRepOwner.md](docs/Owner-and-GitHubRepOwner.md)
 
