@@ -271,6 +271,7 @@ public sealed class TrafficDataService
         await MigrateOwnerTablesIfNeededAsync(db);
         await EnsureOwnerAdminAsync(db);
         await MigrateTrafficTablesIfNeededAsync(db);
+        await MergeDuplicateRepositoriesAsync(db);
     }
 
     /// <summary>
@@ -404,7 +405,7 @@ public sealed class TrafficDataService
                               INNER JOIN ViewDay v ON v.DayIndex = c.DayIndex
                               INNER JOIN GitHubRepOwner o ON o.Id = r.Owner
                               WHERE o.Login = $owner
-                                AND r.ProjectName = $name
+                                AND r.ProjectName = $name COLLATE NOCASE
                                 AND date(v.[Date]) = date($date)
                           );
                           """;
@@ -693,15 +694,17 @@ public sealed class TrafficDataService
         await using var insertCmd = db.CreateCommand();
         insertCmd.CommandText = """
                                 INSERT INTO Repository (Owner, ProjectName)
-                                VALUES ($owner, $projectName)
-                                ON CONFLICT(Owner, ProjectName) DO NOTHING;
+                                SELECT $owner, $projectName
+                                WHERE NOT EXISTS (
+                                    SELECT 1 FROM Repository
+                                    WHERE Owner = $owner AND ProjectName = $projectName COLLATE NOCASE);
                                 """;
         insertCmd.Parameters.AddWithValue("$owner", ownerId);
         insertCmd.Parameters.AddWithValue("$projectName", projectName);
         await insertCmd.ExecuteNonQueryAsync();
 
         await using var selectCmd = db.CreateCommand();
-        selectCmd.CommandText = "SELECT Id FROM Repository WHERE Owner = $owner AND ProjectName = $projectName;";
+        selectCmd.CommandText = "SELECT Id FROM Repository WHERE Owner = $owner AND ProjectName = $projectName COLLATE NOCASE;";
         selectCmd.Parameters.AddWithValue("$owner", ownerId);
         selectCmd.Parameters.AddWithValue("$projectName", projectName);
         var value = await selectCmd.ExecuteScalarAsync();
@@ -876,6 +879,50 @@ public sealed class TrafficDataService
                           WHERE Admin <> CASE WHEN Id = (SELECT MIN(Id) FROM GitHubRepOwner) THEN 1 ELSE 0 END;
                           """;
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// A repository is tracked once per owner, whatever the case of its name (GitHub names are case-insensitive).
+    /// Existing duplicates are merged into the lowest Id, keeping its traffic and adding days only the duplicate has;
+    /// a backup is written first. A case-insensitive unique index then stops new duplicates.
+    /// </summary>
+    private async Task MergeDuplicateRepositoriesAsync(SqliteConnection db)
+    {
+        await using (var check = db.CreateCommand())
+        {
+            check.CommandText = "SELECT EXISTS (SELECT 1 FROM Repository GROUP BY Owner, lower(ProjectName) HAVING COUNT(*) > 1);";
+            if (Convert.ToInt32(await check.ExecuteScalarAsync()) == 1)
+            {
+                await BackupDatabaseAsync(db, "pre-dedupe");
+                await using var tx = await db.BeginTransactionAsync();
+                await using var merge = db.CreateCommand();
+                merge.Transaction = (SqliteTransaction)tx;
+                merge.CommandText = """
+                                    CREATE TEMP TABLE RepoMerge AS
+                                    SELECT r.Id AS DuplicateId, k.KeepId
+                                    FROM Repository r
+                                    INNER JOIN (
+                                        SELECT Owner, lower(ProjectName) AS Name, MIN(Id) AS KeepId
+                                        FROM Repository GROUP BY Owner, lower(ProjectName)
+                                    ) k ON k.Owner = r.Owner AND k.Name = lower(r.ProjectName)
+                                    WHERE r.Id <> k.KeepId;
+
+                                    INSERT OR IGNORE INTO CloneDay (RepositoryId, DayIndex, Clones, UniqueCloners, Views, UniqueViewers, SyncRunId)
+                                    SELECT m.KeepId, c.DayIndex, c.Clones, c.UniqueCloners, c.Views, c.UniqueViewers, c.SyncRunId
+                                    FROM CloneDay c INNER JOIN RepoMerge m ON m.DuplicateId = c.RepositoryId;
+
+                                    DELETE FROM CloneDay WHERE RepositoryId IN (SELECT DuplicateId FROM RepoMerge);
+                                    DELETE FROM Repository WHERE Id IN (SELECT DuplicateId FROM RepoMerge);
+                                    DROP TABLE RepoMerge;
+                                    """;
+                await merge.ExecuteNonQueryAsync();
+                await tx.CommitAsync();
+            }
+        }
+
+        await using var index = db.CreateCommand();
+        index.CommandText = "CREATE UNIQUE INDEX IF NOT EXISTS UX_Repository_Owner_ProjectName_NoCase ON Repository(Owner, ProjectName COLLATE NOCASE);";
+        await index.ExecuteNonQueryAsync();
     }
 
     private async Task BackupDatabaseAsync(SqliteConnection db, string suffix)

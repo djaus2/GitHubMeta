@@ -45,7 +45,7 @@ All database access is in `GitHubMetaLib/TrafficDataService.cs`, so the Console,
 - **Adding a repository** (`AddOrGetRepositoryAsync`, startup `startup_repos.json`, WPF Add, Blazor Track): the owner login is looked up in `GitHubRepOwner`, and added if new. Its `Id` is then stored in `Repository.Owner`.
 - **Syncing** (`SyncRepositoryAsync`): each new `SyncRun` row records the `Owner` of the repository being synced.
 - **Reading** (`GetRepositoriesAsync`, `GetRepositoryConfigsAsync`, `HasTrafficForDateAsync`): queries join `Repository` to `GitHubRepOwner`. They still return the owner as a login string (`RepoConfig.Owner`, and names such as `djaus2/Drafts`), so the public API is unchanged.
-- **Case:** `djaus2` and `DJAUS2` are the same owner. Project names are still case-sensitive, so `WalkieTalkie` and `walkietalkie` remain separate repositories.
+- **Case:** `djaus2` and `DJAUS2` are the same owner. Project names are case-insensitive too, so each repository is tracked only once per owner: adding `walkietalkie` when `WalkieTalkie` is tracked returns the existing repository. On first open, older databases have such duplicates merged into the lowest Id, which keeps its traffic and gains any days only the duplicate had. A `github-traffics.db.pre-dedupe.<timestamp>.bak` backup is written first, then a case-insensitive unique index stops new duplicates.
 - **Removing a repository** deletes the repository and its traffic rows. The owner row is kept.
 
 ## Automatic migration of existing databases
