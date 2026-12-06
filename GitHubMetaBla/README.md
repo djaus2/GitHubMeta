@@ -10,6 +10,8 @@ Blazor Server web app for GitHub repository traffic, built on `GitHubMetaLib`.
 
 ## GitHub OAuth App
 
+> ***Nb:** No Azure deloyment see [docs/local-vs-azure-deployment.md](./docs/local-vs-azure-deployment.md)
+
 1. Open <https://github.com/settings/applications/new>.
 
 2. Set **Homepage URL** to `http://localhost:5050` and **Authorization callback URL** to `http://localhost:5050/signin-github` (use your hosted URL when deployed).
