@@ -25,6 +25,8 @@ dotnet user-secrets set "GitHub:ClientId" "<client id>" --project GitHubMetaLib
 dotnet user-secrets set "GitHub:ClientSecret" "<client secret>" --project GitHubMetaLib
 ```
 
+>***Ps:*** There is now an Azure implementation of the Blazor app [GuitHubMetaBla](https://githubmetabla.sportronics.com.au/) with a custom omain. See [docs/local-vs-azure-deployment.md](docs/local-vs-azure-deployment.md) for details.
+
 When hosted, use the environment variables `GitHub__ClientId` and `GitHub__ClientSecret`.
 
 ## Configuration
