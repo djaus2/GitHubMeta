@@ -1,4 +1,16 @@
 <Solution>
+  <Folder Name="/docs/">
+    <File Path="docs/ARM64-requirements.md" />
+    <File Path="docs/azure-blazor-publish-troubleshooting.md" />
+    <File Path="docs/local-vs-azure-deployment.md" />
+    <File Path="docs/Owner-and-GitHubRepOwner.md" />
+    <File Path="docs/PAT-and-tokens.md" />
+    <File Path="docs/refactoring-nuget-trusted-publishing.md" />
+    <File Path="docs/refactoring-shared-library.md" />
+    <File Path="docs/Running-the-apps.md" />
+    <File Path="docs/shared-library-workflows.md" />
+    <File Path="docs/WPF-dashboard.md" />
+  </Folder>
   <Folder Name="/Images/">
     <File Path="Images/classic.png" />
     <File Path="Images/classic2.png" />

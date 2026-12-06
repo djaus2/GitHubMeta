@@ -125,3 +125,8 @@ When you first run the app it will create `GitHubMetaLib\github-traffics.db` and
   - Highlight marker for the nearest point
 - The table includes all dates in the selected range (including days with zero values), so the **To** date is always represented.
 - Detailed guide: [docs/WPF-dashboard.md](docs/WPF-dashboard.md)
+
+## Deployment notes
+
+- Local vs Azure deployment guide: [docs/local-vs-azure-deployment.md](docs/local-vs-azure-deployment.md)
+- Azure publish troubleshooting history: [docs/azure-blazor-publish-troubleshooting.md](docs/azure-blazor-publish-troubleshooting.md)
