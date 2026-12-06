@@ -53,8 +53,22 @@ Set these in App Service **Configuration / Environment variables**:
 
 - `GitHub__ClientId`
 - `GitHub__ClientSecret`
+- Optional for public-facing slots: `GitHub__LoginEnabled=false`
 
 Do **not** rely on user secrets in Azure.
+
+## Login toggle + domains behavior
+
+`GitHub__LoginEnabled` is a single app setting value for the running app instance.
+
+- If one App Service serves both the default Azure URL and a custom domain, both URLs use the same setting value.
+- Result: with one deployment, login is either enabled on both hosts or disabled on both hosts.
+
+To have different login behavior per URL, use one of these approaches:
+
+1. **Deployment slots** with slot-specific settings (Standard/Premium tiers only).
+2. **Two separate App Services** (recommended on lower tiers like B1/D1 where slots are unavailable).
+3. **Host-based logic in code** (advanced/custom behavior).
 
 ## OAuth callback URL (Azure)
 
@@ -116,5 +130,7 @@ If `wwwroot` only has `hostingstart.html`, app content was not deployed.
 
 - Keep `SkipExtraFilesOnServer=false` until deployment flow is stable.
 - Use separate OAuth app credentials for local vs hosted environments.
+- For multi-slot deployments, mark slot-specific auth settings (`GitHub__ClientId`, `GitHub__ClientSecret`, `GitHub__LoginEnabled`) as **Deployment slot settings**.
+- Note: deployment slots are not available on Basic/Shared tiers (for example B1/D1); use separate App Services if you need different per-host settings on those tiers.
 - Keep Azure config in App Service settings (not in source-controlled appsettings for secrets).
 - For scale-out/high-concurrency future needs, reassess SQLite strategy.

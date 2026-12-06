@@ -41,9 +41,17 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-app.MapGet("/signin", (string? returnUrl, GitHubAuthSettings settings) => settings.IsConfigured
-    ? Results.Challenge(new AuthenticationProperties { RedirectUri = GitHubAuth.SafeReturnUrl(returnUrl) }, [GitHubAuth.Scheme])
-    : Results.LocalRedirect("~/login"));
+app.MapGet("/signin", (string? returnUrl, GitHubAuthSettings settings) =>
+{
+    if (!settings.LoginEnabled)
+    {
+        return Results.LocalRedirect("~/login?error=disabled");
+    }
+
+    return settings.IsConfigured
+        ? Results.Challenge(new AuthenticationProperties { RedirectUri = GitHubAuth.SafeReturnUrl(returnUrl) }, [GitHubAuth.Scheme])
+        : Results.LocalRedirect("~/login");
+});
 
 app.MapPost("/logout", async (HttpContext context, GitHubSessionStore sessions) =>
 {

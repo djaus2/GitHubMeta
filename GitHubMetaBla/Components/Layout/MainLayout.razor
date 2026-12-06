@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject GitHubMetaBla.Services.GitHubAuthSettings Settings
 
 <header class="topbar">
     <a class="brand" href="">GitHub Traffic</a>
@@ -15,7 +16,10 @@
                 </form>
             </Authorized>
             <NotAuthorized>
-                <a href="login">Sign in with GitHub</a>
+                @if (Settings.LoginEnabled)
+                {
+                    <a href="login">Sign in with GitHub</a>
+                }
             </NotAuthorized>
         </AuthorizeView>
     </div>

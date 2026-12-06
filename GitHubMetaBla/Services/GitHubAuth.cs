@@ -18,6 +18,8 @@ public sealed class GitHubAuthSettings
 
     public string Scopes { get; init; } = DefaultScopes;
 
+    public bool LoginEnabled { get; init; } = true;
+
     public IReadOnlySet<string> AllowedUsers { get; init; } = new HashSet<string>();
 
     public bool IsConfigured => ClientId.Length > 0 && ClientSecret.Length > 0;
@@ -27,6 +29,7 @@ public sealed class GitHubAuthSettings
         ClientId = configuration["GitHub:ClientId"]?.Trim() ?? "",
         ClientSecret = configuration["GitHub:ClientSecret"]?.Trim() ?? "",
         Scopes = string.IsNullOrWhiteSpace(configuration["GitHub:Scopes"]) ? DefaultScopes : configuration["GitHub:Scopes"]!,
+        LoginEnabled = !bool.TryParse(configuration["GitHub:LoginEnabled"], out var loginEnabled) || loginEnabled,
         AllowedUsers = (configuration["GitHub:AllowedUsers"] ?? "")
             .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase)

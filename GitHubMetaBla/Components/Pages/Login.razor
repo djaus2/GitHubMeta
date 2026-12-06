@@ -6,7 +6,13 @@
 
 <h1>Sign in</h1>
 
-@if (!Settings.IsConfigured)
+@if (!Settings.LoginEnabled)
+{
+    <div class="alert">
+        GitHub sign-in is currently disabled for this deployment.
+    </div>
+}
+else if (!Settings.IsConfigured)
 {
     <div class="alert">
         GitHub sign-in is not configured. Register a GitHub OAuth App with callback URL
@@ -39,6 +45,7 @@ else
     private string? ErrorText => Error switch
     {
         null or "" => null,
+        "disabled" => "Sign-in is disabled for this site.",
         "mfa" => "Sign-in refused: your GitHub account does not have two-factor authentication enabled.",
         "notallowed" => "Sign-in refused: your GitHub account is not allowed to manage this site.",
         "notowner" => "Sign-in refused: your GitHub account is not in this site's Owners list. Ask the site admin to add you.",
