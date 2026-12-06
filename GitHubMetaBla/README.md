@@ -10,7 +10,7 @@ Blazor Server web app for GitHub repository traffic, built on `GitHubMetaLib`.
 
 ## GitHub OAuth App
 
-> ***Nb:** No Azure deloyment see [docs/local-vs-azure-deployment.md](./docs/local-vs-azure-deployment.md)
+> ***Nb:** No Azure deloyment see [docs/local-vs-azure-deployment.md](../docs/local-vs-azure-deployment.md)
 
 1. Open <https://github.com/settings/applications/new>.
 
