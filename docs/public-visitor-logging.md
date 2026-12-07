@@ -13,6 +13,10 @@ This document explains the public visitor logging feature in `GitHubMetaBla`.
 
 ![Public visitor logging flow](../Images/public-visitor-logging-flow.svg)
 
+![Public logs](../Images/blalogs.png)  
+***A sample log graph showing unique public visitors per day.***
+> ***Nb*** Only Admin can see this.
+
 ## Logging behavior
 
 Logging runs in middleware in `GitHubMetaBla/Program.cs`:

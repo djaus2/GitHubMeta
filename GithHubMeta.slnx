@@ -5,6 +5,7 @@
     <File Path="docs/local-vs-azure-deployment.md" />
     <File Path="docs/Owner-and-GitHubRepOwner.md" />
     <File Path="docs/PAT-and-tokens.md" />
+    <File Path="docs/public-visitor-logging.md" />
     <File Path="docs/refactoring-nuget-trusted-publishing.md" />
     <File Path="docs/refactoring-shared-library.md" />
     <File Path="docs/Running-the-apps.md" />
@@ -12,8 +13,10 @@
     <File Path="docs/WPF-dashboard.md" />
   </Folder>
   <Folder Name="/Images/">
+    <File Path="Images/blalogs.png" />
     <File Path="Images/classic.png" />
     <File Path="Images/classic2.png" />
+    <File Path="Images/public-visitor-logging-flow.svg" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="README.md" />
