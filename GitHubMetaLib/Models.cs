@@ -75,3 +75,7 @@ public sealed record RecentDataRefreshResult(
     bool NoRepositoriesConfigured,
     bool UsedTodayOnly,
     SyncBatchResult? SyncResult);
+
+public sealed record PublicVisitorDay(DateTime Date, int UniqueVisitors);
+
+public sealed record PublicVisitorSummary(int UniqueVisitorDaysTotal, int UniqueIpCount);

@@ -9,11 +9,11 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+  <ItemGroup Condition="Exists('..\GitHubMetaLib\GitHubMetaLib.csproj')">
     <ProjectReference Include="..\GitHubMetaLib\GitHubMetaLib.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+  <ItemGroup Condition="!Exists('..\GitHubMetaLib\GitHubMetaLib.csproj')">
     <PackageReference Include="GitHubMetaLib" />
   </ItemGroup>
 

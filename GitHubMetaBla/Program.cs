@@ -34,6 +34,22 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseHttpsRedirection();
 
 app.UseAuthentication();
+
+app.Use(async (context, next) =>
+{
+    if (IsPublicHtmlRequest(context))
+    {
+        var service = context.RequestServices.GetRequiredService<TrafficDataService>();
+        var remoteIp = ResolveClientIp(context);
+        if (!string.IsNullOrWhiteSpace(remoteIp))
+        {
+            await service.LogPublicVisitAsync(DateTime.UtcNow, remoteIp, context.Request.Path.Value);
+        }
+    }
+
+    await next();
+});
+
 app.UseAuthorization();
 app.UseAntiforgery();
 
@@ -61,3 +77,47 @@ app.MapPost("/logout", async (HttpContext context, GitHubSessionStore sessions) 
 });
 
 app.Run();
+
+static bool IsPublicHtmlRequest(HttpContext context)
+{
+    if (!HttpMethods.IsGet(context.Request.Method))
+    {
+        return false;
+    }
+
+    if (context.User.Identity?.IsAuthenticated == true)
+    {
+        return false;
+    }
+
+    var path = context.Request.Path.Value ?? string.Empty;
+    if (path.StartsWith("/_framework", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/_blazor", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/css", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/js", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/favicon", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/signin", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/logout", StringComparison.OrdinalIgnoreCase))
+    {
+        return false;
+    }
+
+    var acceptHeader = context.Request.Headers.Accept.ToString();
+    return acceptHeader.Contains("text/html", StringComparison.OrdinalIgnoreCase);
+}
+
+static string? ResolveClientIp(HttpContext context)
+{
+    if (context.Request.Headers.TryGetValue("X-Forwarded-For", out var forwardedFor))
+    {
+        var first = forwardedFor.ToString()
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(first))
+        {
+            return first;
+        }
+    }
+
+    return context.Connection.RemoteIpAddress?.ToString();
+}

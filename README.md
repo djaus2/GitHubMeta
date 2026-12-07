@@ -132,3 +132,4 @@ When you first run the app it will create `GitHubMetaLib\github-traffics.db` and
 
 - Local vs Azure deployment guide: [docs/local-vs-azure-deployment.md](docs/local-vs-azure-deployment.md)
 - Azure publish troubleshooting history: [docs/azure-blazor-publish-troubleshooting.md](docs/azure-blazor-publish-troubleshooting.md)
+- Public visitor logging details: [docs/public-visitor-logging.md](docs/public-visitor-logging.md)

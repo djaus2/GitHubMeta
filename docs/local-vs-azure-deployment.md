@@ -2,6 +2,8 @@
 
 This guide summarizes how to run and deploy `GitHubMetaBla` locally and on Azure App Service, including the settings that differ.
 
+Related: [Public visitor logging](public-visitor-logging.md)
+
 ## 1) Local development
 
 ## Build/reference mode
@@ -61,8 +63,13 @@ Do **not** rely on user secrets in Azure.
 
 `GitHub__LoginEnabled` is a single app setting value for the running app instance.
 
+- The GitHub sign-in flow should be started from the **Azure published URL** (`*.azurewebsites.net`), not the custom domain URL.
+- In this setup, the GitHub OAuth callback/login page mapping is valid for the published Azure host; using the custom domain for sign-in can fail or not complete correctly.
+
 - If one App Service serves both the default Azure URL and a custom domain, both URLs use the same setting value.
 - Result: with one deployment, login is either enabled on both hosts or disabled on both hosts.
+
+`GitHub__LoginEnabled` controls whether the **Sign in** button is shown and whether `/signin` is allowed. Set it in App Service environment variables.
 
 To have different login behavior per URL, use one of these approaches:
 
@@ -120,6 +127,7 @@ If `wwwroot` only has `hostingstart.html`, app content was not deployed.
 
 - GitHub OAuth redirect error:
   - Callback URL mismatch in GitHub OAuth app.
+  - If sign-in was started from custom domain, retry from the Azure published URL.
 
 - Site serves default page only:
   - Deployment did not copy app files; verify publish profile and Kudu content.

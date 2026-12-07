@@ -262,6 +262,14 @@ public sealed class TrafficDataService
                       FOREIGN KEY (DayIndex) REFERENCES ViewDay(DayIndex),
                       FOREIGN KEY (SyncRunId) REFERENCES SyncRun(Id)
                   );
+
+                  CREATE TABLE IF NOT EXISTS PublicVisit (
+                      VisitDate TEXT NOT NULL,
+                      RemoteIp TEXT NOT NULL,
+                      FirstSeenUtc TEXT NOT NULL,
+                      LastPath TEXT,
+                      PRIMARY KEY (VisitDate, RemoteIp)
+                  );
                   """;
 
         await using var cmd = db.CreateCommand();
@@ -433,6 +441,104 @@ public sealed class TrafficDataService
         deleteRepo.CommandText = "DELETE FROM Repository WHERE Id = $repositoryId;";
         deleteRepo.Parameters.AddWithValue("$repositoryId", repositoryId);
         await deleteRepo.ExecuteNonQueryAsync();
+    }
+
+    public async Task LogPublicVisitAsync(DateTime utcNow, string remoteIp, string? path)
+    {
+        var normalizedIp = remoteIp?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedIp))
+        {
+            return;
+        }
+
+        if (normalizedIp.Length > 128)
+        {
+            normalizedIp = normalizedIp[..128];
+        }
+
+        var normalizedPath = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+        if (normalizedPath is not null && normalizedPath.Length > 512)
+        {
+            normalizedPath = normalizedPath[..512];
+        }
+
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+                          INSERT INTO PublicVisit (VisitDate, RemoteIp, FirstSeenUtc, LastPath)
+                          VALUES ($visitDate, $remoteIp, $firstSeenUtc, $lastPath)
+                          ON CONFLICT(VisitDate, RemoteIp) DO NOTHING;
+                          """;
+        cmd.Parameters.AddWithValue("$visitDate", utcNow.Date.ToString("yyyy-MM-dd"));
+        cmd.Parameters.AddWithValue("$remoteIp", normalizedIp);
+        cmd.Parameters.AddWithValue("$firstSeenUtc", utcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("$lastPath", (object?)normalizedPath ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<IReadOnlyList<PublicVisitorDay>> GetPublicVisitorDaysAsync(DateTime fromDate, DateTime toDate)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+                          WITH RECURSIVE DateRange([Date]) AS (
+                              SELECT date($fromDate)
+                              UNION ALL
+                              SELECT date([Date], '+1 day')
+                              FROM DateRange
+                              WHERE date([Date]) < date($toDate)
+                          )
+                          SELECT
+                              d.[Date],
+                              COALESCE(COUNT(v.RemoteIp), 0) AS UniqueVisitors
+                          FROM DateRange d
+                          LEFT JOIN PublicVisit v ON date(v.VisitDate) = date(d.[Date])
+                          GROUP BY d.[Date]
+                          ORDER BY date(d.[Date]) DESC;
+                          """;
+        cmd.Parameters.AddWithValue("$fromDate", fromDate.Date.ToString("yyyy-MM-dd"));
+        cmd.Parameters.AddWithValue("$toDate", toDate.Date.ToString("yyyy-MM-dd"));
+
+        var days = new List<PublicVisitorDay>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            days.Add(new PublicVisitorDay(
+                DateTime.Parse(reader.GetString(0)),
+                reader.GetInt32(1)));
+        }
+
+        return days;
+    }
+
+    public async Task<PublicVisitorSummary> GetPublicVisitorSummaryAsync(DateTime fromDate, DateTime toDate)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+                          SELECT
+                              COALESCE(COUNT(*), 0),
+                              COALESCE(COUNT(DISTINCT RemoteIp), 0)
+                          FROM PublicVisit
+                          WHERE date(VisitDate) >= date($fromDate)
+                            AND date(VisitDate) <= date($toDate);
+                          """;
+        cmd.Parameters.AddWithValue("$fromDate", fromDate.Date.ToString("yyyy-MM-dd"));
+        cmd.Parameters.AddWithValue("$toDate", toDate.Date.ToString("yyyy-MM-dd"));
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            return new PublicVisitorSummary(0, 0);
+        }
+
+        return new PublicVisitorSummary(reader.GetInt32(0), reader.GetInt32(1));
     }
 
     public async Task<IReadOnlyList<DailyTrafficRow>> GetDailyRowsAsync(long repositoryId, DateTime fromDate, DateTime toDate)

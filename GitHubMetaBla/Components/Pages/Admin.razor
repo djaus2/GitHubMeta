@@ -109,6 +109,58 @@
 @if (_isAdmin)
 {
     <section class="card">
+        <h2>Public visitor analytics</h2>
+        <p class="muted small">Tracks unauthenticated visitors only. Each IP address is counted once per day.</p>
+        <div class="row">
+            <label>
+                From
+                <input type="date" @bind="VisitorFromDate" @bind:after="OnVisitorFromChangedAsync" max="@VisitorFromMax" />
+            </label>
+            <label>
+                To
+                <input type="date" @bind="VisitorToDate" @bind:after="OnVisitorToChangedAsync" max="@VisitorToMax" />
+            </label>
+            <div class="presets">
+                @foreach (var days in new[] { 7, 14, 30, 90 })
+                {
+                    var d = days;
+                    <button class="btn btn-small" @onclick="() => ApplyVisitorPresetAsync(d)">@d d</button>
+                }
+            </div>
+        </div>
+        <div class="totals" style="margin-bottom: 1rem;">
+            <div><span class="muted">Unique visitor-days</span><strong>@_visitorSummary.UniqueVisitorDaysTotal.ToString("N0")</strong></div>
+            <div><span class="muted">Distinct IPs in range</span><strong>@_visitorSummary.UniqueIpCount.ToString("N0")</strong></div>
+        </div>
+        <div class="charts" style="margin-bottom: 1rem;">
+            <TrafficChart
+                Title="Unique Public Visitors"
+                SeriesName="Unique visitors"
+                Color="#7C3AED"
+                Values="@_visitorOrdered.Select(r => r.UniqueVisitors).ToList()"
+                Dates="@_visitorDates"
+                RangeDays="@VisitorRangeDays" />
+        </div>
+        <table class="data">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Unique visitors</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _visitorRows)
+                {
+                    <tr>
+                        <td>@row.Date.ToString("yyyy-MM-dd")</td>
+                        <td>@row.UniqueVisitors.ToString("N0")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <section class="card">
         <h2>Owners</h2>
         <p class="muted small">GitHub accounts allowed to sign in. Only the admin (the first owner) can add or remove owners.</p>
         <div class="row">
@@ -160,6 +212,15 @@
     private IReadOnlyList<RepoOwner> _owners = [];
     private string _newOwner = "";
     private string? _ownerMessage;
+    private DateTime VisitorFromDate { get; set; } = DateTime.Today.AddDays(-13);
+    private DateTime VisitorToDate { get; set; } = DateTime.Today;
+    private IReadOnlyList<PublicVisitorDay> _visitorRows = [];
+    private List<PublicVisitorDay> _visitorOrdered = [];
+    private List<DateTime> _visitorDates = [];
+    private PublicVisitorSummary _visitorSummary = new(0, 0);
+    private int VisitorRangeDays => (VisitorToDate.Date - VisitorFromDate.Date).Days + 1;
+    private string VisitorFromMax => VisitorToDate.ToString("yyyy-MM-dd");
+    private string VisitorToMax => DateTime.Today.ToString("yyyy-MM-dd");
 
     private enum SortColumn { Name, Visibility, LastModified, Status }
 
@@ -240,6 +301,7 @@
         if (_isAdmin)
         {
             _owners = await Service.GetOwnersAsync();
+            await LoadVisitorDataAsync();
         }
 
         await RefreshTrackedAsync();
@@ -336,6 +398,41 @@
             ? $"Removed {owner.Login}."
             : $"{owner.Login} still has tracked repositories or sync history, so it was not removed.";
         _owners = await Service.GetOwnersAsync();
+    }
+
+    private async Task LoadVisitorDataAsync()
+    {
+        _visitorRows = await Service.GetPublicVisitorDaysAsync(VisitorFromDate, VisitorToDate);
+        _visitorSummary = await Service.GetPublicVisitorSummaryAsync(VisitorFromDate, VisitorToDate);
+        _visitorOrdered = _visitorRows.OrderBy(r => r.Date).ToList();
+        _visitorDates = _visitorOrdered.Select(r => r.Date).ToList();
+    }
+
+    private Task OnVisitorFromChangedAsync()
+    {
+        if (VisitorFromDate > VisitorToDate)
+        {
+            VisitorToDate = VisitorFromDate;
+        }
+
+        return LoadVisitorDataAsync();
+    }
+
+    private Task OnVisitorToChangedAsync()
+    {
+        if (VisitorToDate < VisitorFromDate)
+        {
+            VisitorFromDate = VisitorToDate;
+        }
+
+        return LoadVisitorDataAsync();
+    }
+
+    private Task ApplyVisitorPresetAsync(int days)
+    {
+        VisitorToDate = DateTime.Today;
+        VisitorFromDate = VisitorToDate.AddDays(-(days - 1));
+        return LoadVisitorDataAsync();
     }
 
     private void OnStatusChanged() => _ = InvokeAsync(StateHasChanged);

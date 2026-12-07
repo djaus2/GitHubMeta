@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">Public visitor logging flow</title>
+  <desc id="desc">Diagram showing request filtering, logging, SQLite storage, and admin analytics.</desc>
+  <defs>
+	<style>
+	  .bg { fill: #0b1020; }
+	  .card { fill: #121a2f; stroke: #2a3558; stroke-width: 2; rx: 12; }
+	  .title { fill: #e8ecff; font: 700 24px Segoe UI, Arial, sans-serif; }
+	  .h2 { fill: #cfd8ff; font: 700 18px Segoe UI, Arial, sans-serif; }
+	  .text { fill: #c7d2fe; font: 14px Segoe UI, Arial, sans-serif; }
+	  .muted { fill: #9fb0e8; font: 13px Segoe UI, Arial, sans-serif; }
+	  .ok { fill: #22c55e; font: 700 13px Segoe UI, Arial, sans-serif; }
+	  .no { fill: #f97316; font: 700 13px Segoe UI, Arial, sans-serif; }
+	  .db { fill: #1d2946; stroke: #5b7cfa; stroke-width: 2; }
+	  .arrow { stroke: #8aa0ff; stroke-width: 3; fill: none; marker-end: url(#arrowHead); }
+	  .line { stroke: #3a4a7a; stroke-width: 1.5; }
+	  .chip { fill: #1f2c4d; stroke: #3d558d; stroke-width: 1; rx: 8; }
+	</style>
+	<marker id="arrowHead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+	  <polygon points="0 0, 10 3.5, 0 7" fill="#8aa0ff"/>
+	</marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1200" height="700" />
+  <text class="title" x="40" y="50">GitHubMetaBla Public Visitor Logging</text>
+
+  <rect class="card" x="40" y="90" width="260" height="120"/>
+  <text class="h2" x="58" y="124">1) Public request</text>
+  <text class="text" x="58" y="148">Browser hits dashboard/page</text>
+  <text class="muted" x="58" y="170">GET / (anonymous)</text>
+  <rect class="chip" x="58" y="180" width="110" height="22"/>
+  <text class="ok" x="68" y="196">Accept: text/html</text>
+
+  <rect class="card" x="360" y="90" width="360" height="240"/>
+  <text class="h2" x="380" y="124">2) Middleware filter (Program.cs)</text>
+  <line class="line" x1="380" y1="136" x2="700" y2="136"/>
+  <text class="text" x="380" y="164">• Method is GET</text>
+  <text class="text" x="380" y="188">• User is NOT authenticated</text>
+  <text class="text" x="380" y="212">• Path not in excluded list</text>
+  <text class="muted" x="400" y="232">/_framework, /_blazor, /css, /js, /favicon</text>
+  <text class="muted" x="400" y="252">/signin, /logout</text>
+  <text class="text" x="380" y="280">• Accept header contains text/html</text>
+  <rect class="chip" x="380" y="292" width="240" height="24"/>
+  <text class="ok" x="390" y="309">If true => call LogPublicVisitAsync</text>
+
+  <rect class="card" x="760" y="90" width="380" height="240"/>
+  <text class="h2" x="780" y="124">3) Service + DB write (TrafficDataService)</text>
+  <line class="line" x1="780" y1="136" x2="1120" y2="136"/>
+  <text class="text" x="780" y="164">Normalize IP/path (trim, max lengths)</text>
+  <text class="text" x="780" y="188">Resolve IP:</text>
+  <text class="muted" x="800" y="208">1. X-Forwarded-For first IP</text>
+  <text class="muted" x="800" y="228">2. RemoteIpAddress</text>
+  <rect class="db" x="780" y="246" width="340" height="68" rx="10"/>
+  <text class="text" x="798" y="272">INSERT INTO PublicVisit(VisitDate, RemoteIp, ...)</text>
+  <text class="ok" x="798" y="294">ON CONFLICT(VisitDate, RemoteIp) DO NOTHING</text>
+
+  <rect class="card" x="120" y="390" width="430" height="230"/>
+  <text class="h2" x="140" y="424">4) Stored facts (SQLite)</text>
+  <line class="line" x1="140" y1="436" x2="530" y2="436"/>
+  <text class="text" x="140" y="464">Table: PublicVisit</text>
+  <text class="muted" x="160" y="488">VisitDate TEXT (yyyy-MM-dd)</text>
+  <text class="muted" x="160" y="510">RemoteIp TEXT</text>
+  <text class="muted" x="160" y="532">FirstSeenUtc TEXT</text>
+  <text class="muted" x="160" y="554">LastPath TEXT (nullable)</text>
+  <rect class="chip" x="140" y="570" width="310" height="28"/>
+  <text class="ok" x="150" y="589">Primary key: (VisitDate, RemoteIp) => unique per day/IP</text>
+
+  <rect class="card" x="640" y="390" width="440" height="230"/>
+  <text class="h2" x="660" y="424">5) Admin analytics UI (Admin.razor)</text>
+  <line class="line" x1="660" y1="436" x2="1060" y2="436"/>
+  <text class="text" x="660" y="464">Admin-only section:</text>
+  <text class="muted" x="680" y="486">• Date range + presets (7/14/30/90)</text>
+  <text class="muted" x="680" y="508">• Unique visitor-days total</text>
+  <text class="muted" x="680" y="530">• Distinct IPs in range</text>
+  <text class="muted" x="680" y="552">• Daily chart + table</text>
+  <rect class="chip" x="660" y="570" width="370" height="28"/>
+  <text class="ok" x="670" y="589">GetPublicVisitorDaysAsync + GetPublicVisitorSummaryAsync</text>
+
+  <path class="arrow" d="M300 150 L360 150"/>
+  <path class="arrow" d="M720 210 L760 210"/>
+  <path class="arrow" d="M930 330 L930 390"/>
+  <path class="arrow" d="M550 505 L640 505"/>
+
+  <rect class="chip" x="40" y="650" width="1120" height="30"/>
+  <text class="muted" x="52" y="670">Note: Only unauthenticated HTML requests are logged. Signed-in owner activity is excluded. Counts are approximate visitor signals based on IP.</text>
+</svg>
