@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject TrafficDataService Service
 @inject TrafficSyncCoordinator Coordinator
+@inject IJSRuntime JS
 
 <PageTitle>GitHub Traffic Dashboard</PageTitle>
 
@@ -51,13 +52,19 @@
             <button class="btn btn-small" @onclick="() => ApplyPresetAsync(d)">@d d</button>
         }
     </div>
-    <div class="modes" role="radiogroup">
-        @foreach (var m in Enum.GetValues<DisplayMode>())
+    <div class="filter-mode-row">
+        <div class="modes" role="radiogroup">
+            @foreach (var m in Enum.GetValues<DisplayMode>())
+            {
+                var mode = m;
+                <label class="radio">
+                    <input type="radio" name="mode" checked="@(Mode == mode)" @onchange="() => SetMode(mode)" /> @mode
+                </label>
+            }
+        </div>
+        @if (SelectedRepositoryUrl is not null)
         {
-            var mode = m;
-            <label class="radio">
-                <input type="radio" name="mode" checked="@(Mode == mode)" @onchange="() => SetMode(mode)" /> @mode
-            </label>
+            <button class="btn btn-small" @onclick="OpenSelectedRepositoryAsync">Open selected repo on GitHub</button>
         }
     </div>
 </section>
@@ -138,6 +145,20 @@ else
     private DateTime ToDate { get; set; } = DateTime.Today;
     private DisplayMode Mode { get; set; } = DisplayMode.Clones;
     private int RangeDays => (ToDate.Date - FromDate.Date).Days + 1;
+
+    private string? SelectedRepositoryUrl
+    {
+        get
+        {
+            if (SelectedRepoId == 0 || SelectedRepoId == TotalsId)
+            {
+                return null;
+            }
+
+            var selected = _repos.FirstOrDefault(r => r.Id == SelectedRepoId);
+            return selected is null ? null : $"https://github.com/{selected.Name}";
+        }
+    }
 
     private string Summary
     {
@@ -276,6 +297,17 @@ else
         ToDate = DateTime.Today;
         FromDate = ToDate.AddDays(-(days - 1));
         return LoadDataAsync();
+    }
+
+    private async Task OpenSelectedRepositoryAsync()
+    {
+        var url = SelectedRepositoryUrl;
+        if (url is null)
+        {
+            return;
+        }
+
+        await JS.InvokeVoidAsync("open", url, "_blank");
     }
 
     private void SetMode(DisplayMode mode) => Mode = mode;

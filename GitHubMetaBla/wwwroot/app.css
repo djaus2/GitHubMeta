@@ -89,7 +89,9 @@ h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
 .filters select { min-width: 240px; padding: 0.35rem; }
 .filters input[type=date] { padding: 0.3rem; }
 .presets, .modes { display: flex; gap: 0.4rem; align-items: center; }
+.filters .modes { width: calc(240px + 1rem); }
 label.radio { flex-direction: row; align-items: center; gap: 0.3rem; margin: 0 0.5rem 0 0; }
+.filter-mode-row { display: flex; align-items: center; gap: 0.6rem; }
 
 .totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
 .totals div { display: flex; flex-direction: column; }
