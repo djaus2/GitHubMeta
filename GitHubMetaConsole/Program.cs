@@ -15,19 +15,54 @@ if (args.Any(a => string.Equals(a, "--save-token", StringComparison.OrdinalIgnor
 var repoRoot = RepoEnvironment.ResolveRepoRoot();
 var startupReposFile = RepoEnvironment.GetStartupReposPath(repoRoot);
 
-var tokenResolution = TrafficDataService.ResolveCommandLineToken(args);
-if (!tokenResolution.HasToken)
+var useDeviceAuth = args.Any(a => string.Equals(a, "--device-auth", StringComparison.OrdinalIgnoreCase));
+
+string? token;
+string tokenSource;
+
+if (useDeviceAuth)
 {
-    Console.WriteLine("GitHub token is required. Use one of (in order):");
-    Console.WriteLine("  --token <pat>");
-    Console.WriteLine("  GITHUB_TOKEN environment variable");
-    Console.WriteLine("  Encrypted store (save once with: GitHubMetaConsole --save-token)");
-    Console.WriteLine("Run with --help for details.");
+    var clientId = ResolveOAuthClientId(args);
+    if (string.IsNullOrWhiteSpace(clientId))
+    {
+        Console.Write("Enter GitHub OAuth Client ID for device login: ");
+        clientId = Console.ReadLine()?.Trim();
+    }
+
+    if (string.IsNullOrWhiteSpace(clientId))
+    {
+        Console.WriteLine("GitHub OAuth Client ID is required for --device-auth.");
+        return;
+    }
+
+    token = await GitHubDeviceFlowAuthenticator.AuthenticateAsync(clientId);
+    tokenSource = "DeviceAuth";
+}
+else
+{
+    var tokenResolution = TrafficDataService.ResolveCommandLineToken(args);
+    if (!tokenResolution.HasToken)
+    {
+        Console.WriteLine("GitHub token is required. Use one of (in order):");
+        Console.WriteLine("  --token <pat>");
+        Console.WriteLine("  GITHUB_TOKEN environment variable");
+        Console.WriteLine("  Encrypted store (save once with: GitHubMetaConsole --save-token)");
+        Console.WriteLine("  --device-auth (interactive GitHub login with MFA)");
+        Console.WriteLine("Run with --help for details.");
+        return;
+    }
+
+    token = tokenResolution.Token!;
+    tokenSource = tokenResolution.Source;
+}
+
+if (string.IsNullOrWhiteSpace(token))
+{
+    Console.WriteLine("Failed to get a GitHub access token.");
     return;
 }
 
-Console.WriteLine($"Using GitHub token from {tokenResolution.Source}.");
-var token = tokenResolution.Token!;
+Console.WriteLine($"Using GitHub token from {tokenSource}.");
 
 var service = TrafficDataService.CreateForRepoRoot(repoRoot);
 var initResult = await service.InitializeAsync(startupReposFile);
@@ -120,6 +155,8 @@ static void PrintHelp()
 
         Options:
           -t, --token <pat>   GitHub PAT for this run only (not saved).
+              --device-auth   Interactive GitHub OAuth device login (supports MFA in browser).
+              --client-id <id> GitHub OAuth app client ID for --device-auth.
               --save-token    Prompt for a PAT (hidden input) and save it to the encrypted store, then exit.
           -h, -?, --help      Show this help and exit.
 
@@ -131,7 +168,28 @@ static void PrintHelp()
         Examples:
           GitHubMetaConsole
           GitHubMetaConsole --token ghp_xxx
+          GitHubMetaConsole --device-auth --client-id Iv1_xxx
           GitHubMetaConsole --save-token
           dotnet run --project GitHubMetaConsole -- --help
         """);
+}
+
+static string? ResolveOAuthClientId(IReadOnlyList<string> args)
+{
+    for (var i = 0; i < args.Count; i++)
+    {
+        var arg = args[i];
+        if (arg.StartsWith("--client-id=", StringComparison.OrdinalIgnoreCase))
+        {
+            return arg["--client-id=".Length..].Trim();
+        }
+
+        if (string.Equals(arg, "--client-id", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
+        {
+            return args[i + 1].Trim();
+        }
+    }
+
+    return Environment.GetEnvironmentVariable("GITHUB_OAUTH_CLIENT_ID")?.Trim()
+           ?? Environment.GetEnvironmentVariable("GITHUB_CLIENT_ID")?.Trim();
 }

@@ -9,6 +9,10 @@
 - Do not push changes automatically; user will push later manually and prefers spacing out pushes.
 - Use NuGet Trusted Publishing (not API keys) for package publishing.
 
+## Deployment Scripts
+
+- For deployment helper scripts, default the AppName parameter to GitHubMetaBla and make it optional. Default the ResourceGroup parameter to DJsGamePlan2.
+
 ## Data Refresh
 
 - At app startup, perform an incremental refresh to reload the last 3 days of traffic data.
