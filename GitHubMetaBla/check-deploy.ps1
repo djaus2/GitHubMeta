@@ -1,3 +1,5 @@
+# Check deployment of GitHubMetaBla on Azure - Use -TailLog option for live logs
+
 param(
 	[string]$AppName = "GitHubMetaBla",
 
