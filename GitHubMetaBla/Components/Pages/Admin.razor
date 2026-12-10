@@ -50,7 +50,36 @@
 
 <section class="card">
     <h2>Background refresh</h2>
-    <p class="muted small">@(_schedule.Enabled ? $"The admin has set tracked repos to refresh every {_schedule.IntervalHours} hour(s)." : "Periodic refresh is currently off (the admin turns it on).")</p>
+    @if (_isAdmin)
+    {
+        <h3>Periodic refresh schedule</h3>
+        <p class="muted small">Only the admin can change this. It applies to the tracked repos of every owner who allows background refresh; each owner's own saved token is used for their repos.</p>
+        <div class="row">
+            <label class="inline"><input type="checkbox" @bind="_scheduleEnabled" /> Refresh periodically</label>
+            <label class="inline">Every <input type="number" min="@RefreshSchedule.MinIntervalHours" max="@RefreshSchedule.MaxIntervalHours" style="width: 5rem;" @bind="_scheduleHours" /> hours</label>
+            <button class="btn" @onclick="SaveScheduleAsync">Save</button>
+            <button class="btn" disabled="@Refresher.IsRunning" @onclick="RunRefreshNowAsync">Run now</button>
+            @if (Refresher.IsRunning)
+            {
+                <span class="spinner" aria-hidden="true"></span>
+            }
+        </div>
+        @if (_scheduleMessage is not null)
+        {
+            <p class="status">@_scheduleMessage</p>
+        }
+        <dl class="kv">
+            <dt>Last run</dt><dd>@(_schedule.LastRunUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
+            <dt>Result</dt><dd>@(_schedule.LastResult ?? "-")</dd>
+            <dt>Next run</dt><dd>@(_schedule.NextRunUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
+            <dt>Owners allowing</dt><dd>@(_consentLogins.Count == 0 ? "none" : string.Join(", ", _consentLogins))</dd>
+        </dl>
+        <h3>Your repos</h3>
+    }
+    else
+    {
+        <p class="muted small">@(_schedule.Enabled ? $"The admin has set tracked repos to refresh every {_schedule.IntervalHours} hour(s)." : "Periodic refresh is currently off (the admin turns it on).")</p>
+    }
     @if (_myConsentUtc is null)
     {
         <p class="small">Allow this site to sync your tracked repos on that schedule while you are signed out? Your GitHub sign-in token is then saved on the server, encrypted, and used only to sync your own tracked repos. You can stop this here at any time, which deletes the saved token, or revoke this app on GitHub under Settings → Applications → Authorized OAuth Apps.</p>
@@ -128,31 +157,6 @@
 
 @if (_isAdmin)
 {
-    <section class="card">
-        <h2>Periodic refresh</h2>
-        <p class="muted small">Only the admin can change this. It applies to the tracked repos of every owner who allows background refresh; each owner's own saved token is used for their repos.</p>
-        <div class="row">
-            <label class="inline"><input type="checkbox" @bind="_scheduleEnabled" /> Refresh periodically</label>
-            <label class="inline">Every <input type="number" min="@RefreshSchedule.MinIntervalHours" max="@RefreshSchedule.MaxIntervalHours" style="width: 5rem;" @bind="_scheduleHours" /> hours</label>
-            <button class="btn" @onclick="SaveScheduleAsync">Save</button>
-            <button class="btn" disabled="@Refresher.IsRunning" @onclick="RunRefreshNowAsync">Run now</button>
-            @if (Refresher.IsRunning)
-            {
-                <span class="spinner" aria-hidden="true"></span>
-            }
-        </div>
-        @if (_scheduleMessage is not null)
-        {
-            <p class="status">@_scheduleMessage</p>
-        }
-        <dl class="kv">
-            <dt>Last run</dt><dd>@(_schedule.LastRunUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
-            <dt>Result</dt><dd>@(_schedule.LastResult ?? "-")</dd>
-            <dt>Next run</dt><dd>@(_schedule.NextRunUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
-            <dt>Owners allowing</dt><dd>@(_consentLogins.Count == 0 ? "none" : string.Join(", ", _consentLogins))</dd>
-        </dl>
-    </section>
-
     <section class="card">
         <h2>Public visitor analytics</h2>
         <p class="muted small">Tracks unauthenticated visitors only. Each IP address is counted once per day.</p>

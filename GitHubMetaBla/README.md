@@ -42,7 +42,7 @@ The OAuth token is kept in server memory only; after a server restart, users sig
 
 ## Periodic background refresh
 
-The Admin can turn on **Periodic refresh** on the Admin page and set the hours between refreshes (1 to 168). It applies to every owner's tracked repos, but only for owners who have allowed it.
+The Admin can turn on **Refresh periodically** in the **Background refresh** section of the Admin page and set the hours between refreshes (1 to 168). It applies to every owner's tracked repos, but only for owners who have allowed it.
 
 - **Owner consent:** each owner chooses **Allow** under **Background refresh** on the Admin page. Their sign-in token is then saved on the server, encrypted with ASP.NET Core Data Protection, in the `OwnerRefreshToken` table. It is renewed each time they sign in, and survives sign-out and server restarts.
 - **Undo:** **Stop and delete my saved token** deletes it immediately. Revoking the app at GitHub (Settings > Applications > Authorized OAuth Apps) also stops it; the next refresh finds the token rejected and deletes it. Removing an owner deletes it too.

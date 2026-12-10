@@ -88,7 +88,7 @@ Run from the repo, it uses the shared `GitHubMetaLib/github-traffics.db`, where 
 4. Sign in as the Admin, track and **Sync** your repos, then add other owners in **Owners** as they ask.
 5. Each new owner signs in with their own GitHub account and syncs their own repos. Their data then appears on the public dashboard.
 
-Data updates when an owner clicks **Sync**. To refresh automatically, the Admin turns on **Periodic refresh** (hours between refreshes) on the Admin page, and each owner who wants it clicks **Allow** under **Background refresh**. On Azure App Service, also turn on **Always On**. See the [Blazor README](../GitHubMetaBla/README.md#periodic-background-refresh).
+Data updates when an owner clicks **Sync**. To refresh automatically, the Admin turns on **Refresh periodically** (hours between refreshes) in the **Background refresh** section of the Admin page, and each owner who wants it clicks **Allow** in the same section. On Azure App Service, also turn on **Always On**. See the [Blazor README](../GitHubMetaBla/README.md#periodic-background-refresh).
 
 ## Release builds
 
