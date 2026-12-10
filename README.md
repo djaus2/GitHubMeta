@@ -1,6 +1,6 @@
 # GitHubMeta
 
-Console, WPF and Blazor apps to collect and view GitHub traffic data in SQLite. There is now an underlying lib project that handles all GitHub intercation that is shared between the 3 and and any future related apps. There is a Nuget version of the lib as well: [GitHubMetaLib](https://www.nuget.org/packages/GitHubMetaLib)
+Console, WPF and Blazor apps to collect and view GitHub traffic data stored in SQLite database. There is now an underlying lib project that handles all GitHub intercation that is shared between the 3 and and any future related apps. There is a Nuget version of the lib as well: [GitHubMetaLib](https://www.nuget.org/packages/GitHubMetaLib)
 
 >***Ps:*** There is now an Azure implementation of the Blazor app [GuitHubMetaBla](https://githubmetabla.sportronics.com.au/) with a custom omain. See [docs/local-vs-azure-deployment.md](docs/local-vs-azure-deployment.md) for details.
 
