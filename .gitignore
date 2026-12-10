@@ -61,3 +61,4 @@ nunit-*.xml
 /GitHubMetaLib/github-traffics.db
 /GitHubMetaLib/github-traffics.db.*.bak
 /GitHubMetaBla/App_Data/
+/GitHubMetaBla/Properties/PublishProfiles/GitHubMetaBla - Web Deploy.pubxml.user
