@@ -13,12 +13,14 @@ Console and WPF apps to collect and view GitHub traffic data in SQLite. There is
    - 4.0 *See below for GitHub PAT access.*
       - 4.1 Console app checks, in order: `--token <pat>` command-line argument, `GITHUB_TOKEN` environment variable, then the lib's encrypted DPAPI store (shared with WPF; save once with `GitHubMetaConsole --save-token`, which prompts with hidden input). A command-line or environment PAT is used for that run only and is never stored. No GitHub sign-in/MFA is involved.
       - 4.1a WPF app checks `GITHUB_TOKEN` (used, never stored), then the lib's encrypted store. Type a PAT into the token box and click **Save** to store it encrypted; **Load** fills the box from the encrypted store (ignoring `GITHUB_TOKEN`) if a PAT is saved; **Delete** removes the saved PAT and clears the box. Syncing never saves the PAT. The **GitHub user** box has its own **Save**/**Delete** (also stored encrypted) and shows whether the PAT belongs to that user.
-      - 4.1b Blazor app (`GitHubMetaBla`): no PAT. Sign in with GitHub (MFA); the temporary sign-in token is held in server memory only.
+      - 4.1b Blazor app (`GitHubMetaBla`): no PAT. Sign in with GitHub (MFA); the temporary sign-in token is held in server memory only, unless the owner allows periodic background refresh (then it is saved encrypted on the server until they stop it).
       - Full details: [docs/PAT-and-tokens.md](docs/PAT-and-tokens.md)
    - 4.2 With the WPF you can add and remove repositories including associated data.
 5. ***Nb:*** Both apps share the same startup json file `startup_repos.json`. The generated database `github-traffics.db` is now stored under `GitHubMetaLib\`.
 
 ## Latest
+
+**GitHubMetaLib 2.1.0:** Blazor periodic background refresh. The Admin turns it on and sets the hours between refreshes on the Admin page; it covers the tracked repos of every owner who clicks **Allow** (their sign-in token is then saved encrypted on the server, and **Stop and delete my saved token** removes it). See the [Blazor README](GitHubMetaBla/README.md#periodic-background-refresh).
 
 **GitHubMetaLib 1.9.11 (pre-release of 2.0):** Blazor is multi-user: sign-in is limited to the Owners list, the first owner is the only Admin and adds other owners, and each owner can only sync their own repos. The public dashboard has an **Owner** menu, and both Blazor and WPF have a **Totals** option that adds up all listed repos. See [docs/Running-the-apps.md](docs/Running-the-apps.md)
 

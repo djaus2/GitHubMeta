@@ -55,6 +55,23 @@ public sealed class GitHubRepoClient(IHttpClientFactory httpClientFactory)
         return repos;
     }
 
+    /// <summary>The GitHub login the token belongs to, or null if GitHub rejects the token (revoked or expired).</summary>
+    public async Task<string?> GetLoginAsync(string token, CancellationToken cancellationToken = default)
+    {
+        var client = httpClientFactory.CreateClient(GitHubAuth.HttpClientName);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "user");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await client.SendAsync(request, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+        return document.RootElement.GetProperty("login").GetString();
+    }
+
     private static DateTime? LastModified(JsonElement repo) =>
         repo.TryGetProperty("pushed_at", out var pushed) && pushed.ValueKind == JsonValueKind.String
             ? pushed.GetDateTime().ToUniversalTime()

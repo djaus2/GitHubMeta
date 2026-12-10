@@ -38,7 +38,17 @@ When hosted, use the environment variables `GitHub__ClientId` and `GitHub__Clien
 - `GitHubMeta:DatabasePath` (default: shared `GitHubMetaLib/github-traffics.db` when run from the repo, else `App_Data/github-traffics.db`).
 - `GitHubMeta:StartupReposPath` (default: `startup_repos.json` at the repo root).
 
-The OAuth token is kept in server memory only; after a server restart, users sign in again.
+The OAuth token is kept in server memory only; after a server restart, users sign in again. The exception is an owner who allows background refresh (below).
+
+## Periodic background refresh
+
+The Admin can turn on **Periodic refresh** on the Admin page and set the hours between refreshes (1 to 168). It applies to every owner's tracked repos, but only for owners who have allowed it.
+
+- **Owner consent:** each owner chooses **Allow** under **Background refresh** on the Admin page. Their sign-in token is then saved on the server, encrypted with ASP.NET Core Data Protection, in the `OwnerRefreshToken` table. It is renewed each time they sign in, and survives sign-out and server restarts.
+- **Undo:** **Stop and delete my saved token** deletes it immediately. Revoking the app at GitHub (Settings > Applications > Authorized OAuth Apps) also stops it; the next refresh finds the token rejected and deletes it. Removing an owner deletes it too.
+- **Own repos only:** each saved token is only used to sync that owner's own tracked repos. Owners who haven't allowed it are skipped.
+- **Run now:** the Admin can start a refresh straight away; the last run, its result and the next run are shown.
+- **Hosting:** the app checks the schedule every minute, so it must stay running. On Azure App Service turn on **Always On** (not available on the Free tier). App Service keeps the Data Protection keys across restarts; elsewhere, keep the keys folder persistent, or saved tokens can't be decrypted and are deleted at the next refresh (owners then sign in and allow again).
 
 The app never uses a PAT (no `GITHUB_TOKEN`, no `token.dat`). Public visitors only see data already in the database, which a signed-in (MFA) user put there with **Sync**. See [PATs and tokens](../docs/PAT-and-tokens.md).
 

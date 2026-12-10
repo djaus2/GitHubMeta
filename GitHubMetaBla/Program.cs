@@ -3,6 +3,7 @@ using GitHubMetaBla.Services;
 using GitHubMetaLib;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddUserSecrets(GitHubMetaUserSecrets.Id);
@@ -22,6 +23,10 @@ builder.Services.AddSingleton(paths);
 builder.Services.AddSingleton(new TrafficDataService(paths.DatabasePath));
 builder.Services.AddSingleton<TrafficSyncCoordinator>();
 builder.Services.AddHostedService<StartupRefreshService>();
+builder.Services.AddDataProtection().SetApplicationName("GitHubMetaBla");
+builder.Services.AddSingleton<RefreshTokenProtector>();
+builder.Services.AddSingleton<PeriodicRefreshService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PeriodicRefreshService>());
 
 var app = builder.Build();
 

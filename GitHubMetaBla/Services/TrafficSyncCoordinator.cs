@@ -19,8 +19,9 @@ public sealed class TrafficSyncCoordinator(TrafficDataService service, ILogger<T
 
     public event Action? StatusChanged;
 
-    public Task<SyncBatchResult?> SyncAsync(IReadOnlyList<RepoConfig> repositories, string? token) =>
-        RunAsync(token, t => service.SyncRepositoriesAsync(repositories, t, onSyncingRepository: r => SetStatus($"Syncing {r}...")));
+    /// <param name="waitForTurn">Wait for a sync already running to finish instead of refusing (used by background refresh).</param>
+    public Task<SyncBatchResult?> SyncAsync(IReadOnlyList<RepoConfig> repositories, string? token, bool waitForTurn = false, CancellationToken cancellationToken = default) =>
+        RunAsync(token, t => service.SyncRepositoriesAsync(repositories, t, onSyncingRepository: r => SetStatus($"Syncing {r}...")), waitForTurn, cancellationToken);
 
     public async Task AddRepositoryAsync(string owner, string name)
     {
@@ -34,7 +35,7 @@ public sealed class TrafficSyncCoordinator(TrafficDataService service, ILogger<T
         DataChanged?.Invoke();
     }
 
-    private async Task<SyncBatchResult?> RunAsync(string? token, Func<string, Task<SyncBatchResult>> operation)
+    private async Task<SyncBatchResult?> RunAsync(string? token, Func<string, Task<SyncBatchResult>> operation, bool waitForTurn, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -42,7 +43,11 @@ public sealed class TrafficSyncCoordinator(TrafficDataService service, ILogger<T
             return null;
         }
 
-        if (!await _gate.WaitAsync(0))
+        if (waitForTurn)
+        {
+            await _gate.WaitAsync(cancellationToken);
+        }
+        else if (!await _gate.WaitAsync(0))
         {
             SetStatus("A sync is already running.");
             return null;

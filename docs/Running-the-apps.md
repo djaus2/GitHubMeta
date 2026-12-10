@@ -12,7 +12,7 @@ How to run GitHubMetaConsole, GitHubMetaWPF and GitHubMetaBla with the Owner and
 | Runs on | Your Windows PC | Your Windows PC | A web server (or your PC for testing) |
 | GitHub access | Your PAT | Your PAT | Each user's temporary GitHub sign-in (OAuth) token |
 | Sign-in / MFA | None | None | GitHub sign-in, 2FA required |
-| Where the credential is kept | `--token`, `GITHUB_TOKEN` or encrypted `token.dat` | `GITHUB_TOKEN` or encrypted `token.dat` | Server memory only, per user session |
+| Where the credential is kept | `--token`, `GITHUB_TOKEN` or encrypted `token.dat` | `GITHUB_TOKEN` or encrypted `token.dat` | Server memory only, per user session; encrypted on the server for owners who allow background refresh |
 | Uses the Owners list (`GitHubRepOwner`)? | Records owners; no checks | Records owners; no checks | Yes: who can sign in, who is Admin, who can sync what |
 | Which repos it can sync | Every tracked repo the PAT can push to | Every tracked repo the PAT can push to | Only the signed-in owner's own repos |
 | Database | `GitHubMetaLib/github-traffics.db` (shared with WPF) | Same file as Console | Its own (`GitHubMeta:DatabasePath`); shares the local file only when run from the repo |
@@ -88,10 +88,10 @@ Run from the repo, it uses the shared `GitHubMetaLib/github-traffics.db`, where 
 4. Sign in as the Admin, track and **Sync** your repos, then add other owners in **Owners** as they ask.
 5. Each new owner signs in with their own GitHub account and syncs their own repos. Their data then appears on the public dashboard.
 
-There is no scheduled sync yet, so data only updates when an owner clicks **Sync**.
+Data updates when an owner clicks **Sync**. To refresh automatically, the Admin turns on **Periodic refresh** (hours between refreshes) on the Admin page, and each owner who wants it clicks **Allow** under **Background refresh**. On Azure App Service, also turn on **Always On**. See the [Blazor README](../GitHubMetaBla/README.md#periodic-background-refresh).
 
 ## Release builds
 
-Debug builds use the local GitHubMetaLib project. Release builds use the NuGet package, GitHubMetaLib 1.9.9 or later.
+Debug builds use the local GitHubMetaLib project. Release builds use the NuGet package, GitHubMetaLib 2.1.0 or later.
 
 See also: [Owner-and-GitHubRepOwner.md](Owner-and-GitHubRepOwner.md), [PAT-and-tokens.md](PAT-and-tokens.md).

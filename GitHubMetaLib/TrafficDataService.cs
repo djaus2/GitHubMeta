@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -270,6 +271,18 @@ public sealed class TrafficDataService
                       LastPath TEXT,
                       PRIMARY KEY (VisitDate, RemoteIp)
                   );
+
+                  CREATE TABLE IF NOT EXISTS AppSetting (
+                      [Key] TEXT PRIMARY KEY,
+                      Value TEXT NOT NULL
+                  );
+
+                  CREATE TABLE IF NOT EXISTS OwnerRefreshToken (
+                      Owner INTEGER PRIMARY KEY,
+                      ProtectedToken TEXT NOT NULL,
+                      GrantedUtc TEXT NOT NULL,
+                      FOREIGN KEY (Owner) REFERENCES GitHubRepOwner(Id) ON DELETE CASCADE
+                  );
                   """;
 
         await using var cmd = db.CreateCommand();
@@ -344,13 +357,138 @@ public sealed class TrafficDataService
         await using var db = await OpenAsync();
         await using var cmd = db.CreateCommand();
         cmd.CommandText = """
+                          DELETE FROM OwnerRefreshToken
+                          WHERE Owner = (SELECT Id FROM GitHubRepOwner WHERE Id = $id AND Admin = 0
+                            AND NOT EXISTS (SELECT 1 FROM Repository WHERE Owner = $id)
+                            AND NOT EXISTS (SELECT 1 FROM SyncRun WHERE Owner = $id));
+
                           DELETE FROM GitHubRepOwner
                           WHERE Id = $id AND Admin = 0
                             AND NOT EXISTS (SELECT 1 FROM Repository WHERE Owner = $id)
                             AND NOT EXISTS (SELECT 1 FROM SyncRun WHERE Owner = $id);
                           """;
         cmd.Parameters.AddWithValue("$id", ownerId);
-        return await cmd.ExecuteNonQueryAsync() == 1;
+        await cmd.ExecuteNonQueryAsync();
+
+        await using var check = db.CreateCommand();
+        check.CommandText = "SELECT NOT EXISTS (SELECT 1 FROM GitHubRepOwner WHERE Id = $id);";
+        check.Parameters.AddWithValue("$id", ownerId);
+        return Convert.ToInt32(await check.ExecuteScalarAsync()) == 1;
+    }
+
+    /// <summary>The periodic background refresh settings (off, every 24 hours, until set).</summary>
+    public async Task<RefreshSchedule> GetRefreshScheduleAsync()
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT [Key], Value FROM AppSetting WHERE [Key] LIKE 'Refresh.%';";
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        await using (var reader = await cmd.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                values[reader.GetString(0)] = reader.GetString(1);
+            }
+        }
+
+        return new RefreshSchedule(
+            values.TryGetValue(RefreshEnabledKey, out var enabled) && enabled == "1",
+            values.TryGetValue(RefreshIntervalKey, out var hours) && int.TryParse(hours, out var h) ? h : RefreshSchedule.DefaultIntervalHours,
+            values.TryGetValue(RefreshLastRunKey, out var lastRun) && DateTime.TryParse(lastRun, null, DateTimeStyles.RoundtripKind, out var last) ? last : null,
+            values.GetValueOrDefault(RefreshLastResultKey));
+    }
+
+    public async Task SetRefreshScheduleAsync(bool enabled, int intervalHours)
+    {
+        if (intervalHours is < RefreshSchedule.MinIntervalHours or > RefreshSchedule.MaxIntervalHours)
+        {
+            throw new ArgumentOutOfRangeException(nameof(intervalHours),
+                $"Hours between refreshes must be {RefreshSchedule.MinIntervalHours} to {RefreshSchedule.MaxIntervalHours}.");
+        }
+
+        await SetSettingsAsync((RefreshEnabledKey, enabled ? "1" : "0"), (RefreshIntervalKey, intervalHours.ToString()));
+    }
+
+    public Task SetRefreshLastRunAsync(DateTime utc, string result) =>
+        SetSettingsAsync((RefreshLastRunKey, utc.ToUniversalTime().ToString("O")), (RefreshLastResultKey, result));
+
+    /// <summary>
+    /// Saves an owner's consent for background refresh, with their GitHub token already encrypted by the host
+    /// (this library never sees it in plain text). Replaces any earlier token for that owner.
+    /// </summary>
+    public async Task SaveOwnerRefreshTokenAsync(string login, string protectedToken)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+                          INSERT INTO OwnerRefreshToken (Owner, ProtectedToken, GrantedUtc)
+                          SELECT Id, $token, $now FROM GitHubRepOwner WHERE Login = $login
+                          ON CONFLICT(Owner) DO UPDATE SET ProtectedToken = excluded.ProtectedToken;
+                          """;
+        cmd.Parameters.AddWithValue("$login", login);
+        cmd.Parameters.AddWithValue("$token", protectedToken);
+        cmd.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Withdraws an owner's background refresh consent and deletes their saved token.</summary>
+    public async Task DeleteOwnerRefreshTokenAsync(string login)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "DELETE FROM OwnerRefreshToken WHERE Owner = (SELECT Id FROM GitHubRepOwner WHERE Login = $login);";
+        cmd.Parameters.AddWithValue("$login", login);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Owners who allow background refresh, with their encrypted tokens.</summary>
+    public async Task<IReadOnlyList<OwnerRefreshToken>> GetOwnerRefreshTokensAsync()
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+                          SELECT o.Login, t.ProtectedToken, t.GrantedUtc
+                          FROM OwnerRefreshToken t
+                          INNER JOIN GitHubRepOwner o ON o.Id = t.Owner
+                          ORDER BY o.Id;
+                          """;
+        var tokens = new List<OwnerRefreshToken>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            tokens.Add(new OwnerRefreshToken(
+                reader.GetString(0),
+                reader.GetString(1),
+                DateTime.Parse(reader.GetString(2), null, DateTimeStyles.RoundtripKind)));
+        }
+
+        return tokens;
+    }
+
+    private const string RefreshEnabledKey = "Refresh.Enabled";
+    private const string RefreshIntervalKey = "Refresh.IntervalHours";
+    private const string RefreshLastRunKey = "Refresh.LastRunUtc";
+    private const string RefreshLastResultKey = "Refresh.LastResult";
+
+    private async Task SetSettingsAsync(params (string Key, string Value)[] settings)
+    {
+        await EnsureSchemaAsync();
+        await using var db = await OpenAsync();
+        foreach (var (key, value) in settings)
+        {
+            await using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                              INSERT INTO AppSetting ([Key], Value) VALUES ($key, $value)
+                              ON CONFLICT([Key]) DO UPDATE SET Value = excluded.Value;
+                              """;
+            cmd.Parameters.AddWithValue("$key", key);
+            cmd.Parameters.AddWithValue("$value", value);
+            await cmd.ExecuteNonQueryAsync();
+        }
     }
 
     public async Task SyncRepositoryAsync(RepoConfig repo, string token, bool todayOnly = false)

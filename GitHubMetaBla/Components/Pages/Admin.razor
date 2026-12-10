@@ -7,6 +7,8 @@
 @inject GitHubSessionStore Sessions
 @inject GitHubRepoClient RepoClient
 @inject GitHubMetaPaths Paths
+@inject RefreshTokenProtector Protector
+@inject PeriodicRefreshService Refresher
 
 <PageTitle>Admin — GitHub Traffic</PageTitle>
 
@@ -43,6 +45,24 @@
                 <li><strong>@f.Repository</strong>: @f.Message</li>
             }
         </ul>
+    }
+</section>
+
+<section class="card">
+    <h2>Background refresh</h2>
+    <p class="muted small">@(_schedule.Enabled ? $"The admin has set tracked repos to refresh every {_schedule.IntervalHours} hour(s)." : "Periodic refresh is currently off (the admin turns it on).")</p>
+    @if (_myConsentUtc is null)
+    {
+        <p class="small">Allow this site to sync your tracked repos on that schedule while you are signed out? Your GitHub sign-in token is then saved on the server, encrypted, and used only to sync your own tracked repos. You can stop this here at any time, which deletes the saved token, or revoke this app on GitHub under Settings → Applications → Authorized OAuth Apps.</p>
+        <div class="row">
+            <label class="inline"><input type="checkbox" @bind="_consentChecked" /> I allow background refresh of my repos</label>
+            <button class="btn" disabled="@(!_consentChecked || _token is null)" @onclick="AllowRefreshAsync">Allow</button>
+        </div>
+    }
+    else
+    {
+        <p class="small">You allowed background refresh on @_myConsentUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm"). Your saved token is renewed each time you sign in.</p>
+        <button class="btn btn-danger" @onclick="StopRefreshAsync">Stop and delete my saved token</button>
     }
 </section>
 
@@ -108,6 +128,31 @@
 
 @if (_isAdmin)
 {
+    <section class="card">
+        <h2>Periodic refresh</h2>
+        <p class="muted small">Only the admin can change this. It applies to the tracked repos of every owner who allows background refresh; each owner's own saved token is used for their repos.</p>
+        <div class="row">
+            <label class="inline"><input type="checkbox" @bind="_scheduleEnabled" /> Refresh periodically</label>
+            <label class="inline">Every <input type="number" min="@RefreshSchedule.MinIntervalHours" max="@RefreshSchedule.MaxIntervalHours" style="width: 5rem;" @bind="_scheduleHours" /> hours</label>
+            <button class="btn" @onclick="SaveScheduleAsync">Save</button>
+            <button class="btn" disabled="@Refresher.IsRunning" @onclick="RunRefreshNowAsync">Run now</button>
+            @if (Refresher.IsRunning)
+            {
+                <span class="spinner" aria-hidden="true"></span>
+            }
+        </div>
+        @if (_scheduleMessage is not null)
+        {
+            <p class="status">@_scheduleMessage</p>
+        }
+        <dl class="kv">
+            <dt>Last run</dt><dd>@(_schedule.LastRunUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
+            <dt>Result</dt><dd>@(_schedule.LastResult ?? "-")</dd>
+            <dt>Next run</dt><dd>@(_schedule.NextRunUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
+            <dt>Owners allowing</dt><dd>@(_consentLogins.Count == 0 ? "none" : string.Join(", ", _consentLogins))</dd>
+        </dl>
+    </section>
+
     <section class="card">
         <h2>Public visitor analytics</h2>
         <p class="muted small">Tracks unauthenticated visitors only. Each IP address is counted once per day.</p>
@@ -212,6 +257,13 @@
     private IReadOnlyList<RepoOwner> _owners = [];
     private string _newOwner = "";
     private string? _ownerMessage;
+    private RefreshSchedule _schedule = new(false, RefreshSchedule.DefaultIntervalHours, null, null);
+    private bool _scheduleEnabled;
+    private int _scheduleHours = RefreshSchedule.DefaultIntervalHours;
+    private string? _scheduleMessage;
+    private List<string> _consentLogins = [];
+    private DateTime? _myConsentUtc;
+    private bool _consentChecked;
     private DateTime VisitorFromDate { get; set; } = DateTime.Today.AddDays(-13);
     private DateTime VisitorToDate { get; set; } = DateTime.Today;
     private IReadOnlyList<PublicVisitorDay> _visitorRows = [];
@@ -304,8 +356,69 @@
             await LoadVisitorDataAsync();
         }
 
+        await LoadRefreshStateAsync();
+        _scheduleEnabled = _schedule.Enabled;
+        _scheduleHours = _schedule.IntervalHours;
         await RefreshTrackedAsync();
         await LoadGitHubReposAsync();
+    }
+
+    private async Task LoadRefreshStateAsync()
+    {
+        _schedule = await Service.GetRefreshScheduleAsync();
+        var consents = await Service.GetOwnerRefreshTokensAsync();
+        _myConsentUtc = consents.FirstOrDefault(c => string.Equals(c.Login, _login, StringComparison.OrdinalIgnoreCase))?.GrantedUtc;
+        _consentLogins = _isAdmin ? consents.Select(c => c.Login).ToList() : [];
+    }
+
+    private async Task AllowRefreshAsync()
+    {
+        if (_token is null || !_consentChecked)
+        {
+            return;
+        }
+
+        await Service.SaveOwnerRefreshTokenAsync(_login, Protector.Protect(_token));
+        _consentChecked = false;
+        await LoadRefreshStateAsync();
+    }
+
+    private async Task StopRefreshAsync()
+    {
+        await Service.DeleteOwnerRefreshTokenAsync(_login);
+        await LoadRefreshStateAsync();
+    }
+
+    private async Task SaveScheduleAsync()
+    {
+        if (!_isAdmin)
+        {
+            return;
+        }
+
+        if (_scheduleHours is < RefreshSchedule.MinIntervalHours or > RefreshSchedule.MaxIntervalHours)
+        {
+            _scheduleMessage = $"Hours must be {RefreshSchedule.MinIntervalHours} to {RefreshSchedule.MaxIntervalHours}.";
+            return;
+        }
+
+        await Service.SetRefreshScheduleAsync(_scheduleEnabled, _scheduleHours);
+        await LoadRefreshStateAsync();
+        _scheduleMessage = _scheduleEnabled
+            ? $"Saved: refresh every {_scheduleHours} hour(s)."
+            : "Saved: periodic refresh is off.";
+    }
+
+    private async Task RunRefreshNowAsync()
+    {
+        if (!_isAdmin)
+        {
+            return;
+        }
+
+        _scheduleMessage = "Refreshing...";
+        _scheduleMessage = await Refresher.RunAsync();
+        await LoadRefreshStateAsync();
     }
 
     private async Task LoadGitHubReposAsync()

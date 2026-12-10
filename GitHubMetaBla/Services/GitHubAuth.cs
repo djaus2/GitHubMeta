@@ -158,5 +158,12 @@ public static class GitHubAuth
         }
 
         context.HttpContext.RequestServices.GetRequiredService<GitHubSessionStore>().SetToken(id, context.AccessToken!);
+
+        // GitHub keeps only the latest tokens per user and app, so renew a saved background-refresh token on each sign-in.
+        if ((await data.GetOwnerRefreshTokensAsync()).Any(t => string.Equals(t.Login, login, StringComparison.OrdinalIgnoreCase)))
+        {
+            var protector = context.HttpContext.RequestServices.GetRequiredService<RefreshTokenProtector>();
+            await data.SaveOwnerRefreshTokenAsync(login, protector.Protect(context.AccessToken!));
+        }
     }
 }

@@ -79,3 +79,14 @@ public sealed record RecentDataRefreshResult(
 public sealed record PublicVisitorDay(DateTime Date, int UniqueVisitors);
 
 public sealed record PublicVisitorSummary(int UniqueVisitorDaysTotal, int UniqueIpCount);
+
+public sealed record RefreshSchedule(bool Enabled, int IntervalHours, DateTime? LastRunUtc, string? LastResult)
+{
+    public const int DefaultIntervalHours = 24;
+    public const int MinIntervalHours = 1;
+    public const int MaxIntervalHours = 168;
+
+    public DateTime? NextRunUtc => !Enabled ? null : LastRunUtc?.AddHours(IntervalHours) ?? DateTime.UtcNow;
+}
+
+public sealed record OwnerRefreshToken(string Login, string ProtectedToken, DateTime GrantedUtc);
