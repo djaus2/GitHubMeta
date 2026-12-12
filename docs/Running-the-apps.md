@@ -59,6 +59,27 @@ Blazor is meant to be hosted, so it has to tell users apart. It never uses a PAT
 - **Own repos only:** nobody, the Admin included, can update another owner's repo data. Each owner syncs their own.
 - **Removing an owner:** only allowed if they have no tracked repos or sync history. The Admin can't be removed. An open session lasts until that user signs out or the server restarts.
 
+### Adding an owner and signing in as them
+
+Being in the Owners list is not enough: the owner's GitHub account must also have 2FA turned on, and the browser must be signed in to GitHub as that account.
+
+1. **Admin adds the login:** in **Owners** on the Admin page, add the exact GitHub login (for example `djaus`). Case doesn't matter.
+2. **Owner turns on 2FA,** signed in to github.com as that account: **Settings → Password and authentication → Enable two-factor authentication**, choose **Authenticator app** (or a passkey), and save the recovery codes.
+3. **Owner signs in with the right GitHub account:** GitHub signs the app in with whichever account the browser is already signed in to, with no account picker. Logging out of the site does not log out of github.com. Either:
+   - open a private window (Edge InPrivate: **Ctrl+Shift+N**) and sign in to GitHub as the new owner when the site sends you there, or
+   - on github.com use the avatar menu → **Switch account** to make the new owner the active account first.
+4. **Optional:** the new owner clicks **Allow** under **Background refresh** if they want periodic refresh of their repos.
+
+**Troubleshooting:**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "your GitHub account does not have two-factor authentication enabled" | That GitHub account has no 2FA | Step 2 |
+| GitHub emails a verification code (to the account's primary email) | GitHub only emails codes to accounts **without** 2FA, when signing in from a new device | Step 2. The email goes to the account's primary address; change it under **Settings → Emails** on GitHub. |
+| You end up signed in as a different account (for example the Admin's) | The browser's GitHub session is still that account | Step 3 |
+| "not in this site's Owners list" | The login isn't in Owners, or GitHub signed in a different account than you expected | Check the login in **Owners**, then step 3 |
+| Background refresh result says "saved token no longer works and was deleted" | GitHub rejected the owner's saved token (revoked, or replaced) | That owner signs in again and clicks **Allow** |
+
 ### Run Blazor locally (testing)
 
 1. Create a GitHub OAuth App with callback `http://localhost:5050/signin-github`, and store its Client ID and Secret. See [../GitHubMetaBla/README.md](../GitHubMetaBla/README.md):

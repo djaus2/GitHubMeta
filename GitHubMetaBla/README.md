@@ -31,7 +31,7 @@ When hosted, use the environment variables `GitHub__ClientId` and `GitHub__Clien
 
 ## Configuration
 
-- Sign-in is limited to GitHub logins in the database's Owners list (`GitHubRepOwner`). The first owner is the Admin and adds other owners on the Admin page; on an empty database the first person to sign in becomes the Admin. Each owner can only track and sync their own repositories. See [../docs/Owner-and-GitHubRepOwner.md](../docs/Owner-and-GitHubRepOwner.md).
+- Sign-in is limited to GitHub logins in the database's Owners list (`GitHubRepOwner`). The first owner is the Admin and adds other owners on the Admin page; on an empty database the first person to sign in becomes the Admin. Each owner can only track and sync their own repositories. See [../docs/Owner-and-GitHubRepOwner.md](../docs/Owner-and-GitHubRepOwner.md). A new owner needs GitHub 2FA and must sign in with their own GitHub account (for example in a private window); see [Adding an owner and signing in as them](../docs/Running-the-apps.md#adding-an-owner-and-signing-in-as-them).
 - `GitHub:AllowedUsers` optional comma-separated GitHub logins allowed to sign in (in addition to the Owners list). Empty adds no extra restriction.
 - `GitHub:LoginEnabled` optional boolean (default `true`). Set to `false` on public/custom-domain slots to hide the sign-in entry points.
 - `GitHub:Scopes` OAuth scopes (default `read:user repo`; traffic data needs push access, `read:user` is needed to check two-factor authentication).

@@ -81,6 +81,7 @@ Added in GitHubMetaLib 1.9.9 (a pre-release of 2.0): the `Admin` column (0 or 1)
 - **Own repos only:** every signed-in owner, Admin included, sees and can track, untrack and sync only repositories under their own login. Tracking therefore never adds anyone else to the Owners list.
 - **Library API:** `GetSignInOwnerAsync(login)`, `GetOwnersAsync()`, `AddOwnerAsync(login)` and `RemoveOwnerAsync(id)`, using the `RepoOwner(Id, Login, Admin)` record.
 - **Existing sessions:** removing an owner doesn't end a session they already have open. It takes effect at their next sign-in.
+- **Signing in as a new owner:** the owner's GitHub account must have 2FA turned on, and the browser must be signed in to GitHub as that account (use a private window or GitHub's **Switch account**). Otherwise sign-in is refused, or GitHub signs in the account it already has. See [Adding an owner and signing in as them](Running-the-apps.md#adding-an-owner-and-signing-in-as-them).
 
 ## Other changes the same day
 
